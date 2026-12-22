@@ -4,6 +4,7 @@ const http = require("http");
 const { Server } = require("socket.io");
 
 const app = express();
+app.use(express.json());
 const server = http.createServer(app);
 const io = new Server(server);
 
@@ -270,6 +271,31 @@ io.on("connection", (socket) => {
       if (room.picks.delete(socket.id)) emitRoomState(room);
     }
   });
+});
+
+
+const { recordDeposit, recordWithdrawal, getStaffReport } = require('./payments');
+
+app.post('/api/wallet/deposit', (req, res) => {
+  try {
+    const data = recordDeposit({ ...req.body, staffName: req.body.staffName || 'habtom' });
+    res.json({ ok: true, ...data });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/wallet/withdraw', (req, res) => {
+  try {
+    const data = recordWithdrawal({ ...req.body, staffName: req.body.staffName || 'habtom' });
+    res.json({ ok: true, ...data });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message });
+  }
+});
+
+app.get('/api/admin/reports/staff', (req, res) => {
+  res.json({ ok: true, staff: getStaffReport(req.query.date || '') });
 });
 
 for (const room of rooms.values()) startPicking(room);
