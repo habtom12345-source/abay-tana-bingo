@@ -1,0 +1,279 @@
+const path = require("path");
+const express = require("express");
+const http = require("http");
+const { Server } = require("socket.io");
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+
+const PORT = process.env.PORT || 3000;
+const STAKES = [5, 10, 20];
+const PICK_SECONDS = 70;
+const NEXT_PICK_SECONDS = 5;
+const DERASH_RATE = 0.75;
+
+app.use(express.static(__dirname));
+app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
+
+function buildCardBoard(seed) {
+  const ranges = [[1, 15], [16, 30], [31, 45], [46, 60], [61, 75]];
+  const cols = ranges.map(([a, b], idx) => {
+    const arr = [];
+    for (let n = a; n <= b; n++) arr.push(n);
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = (i * 7 + seed * (idx + 3)) % (i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr.slice(0, 5);
+  });
+  cols[2][2] = "FREE";
+  const cells = [];
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) cells.push(cols[c][r]);
+  }
+  return cells;
+}
+
+function findWinningPattern(board, drawnSet) {
+  const marked = (idx) => board[idx] === "FREE" || drawnSet.has(board[idx]);
+  for (let r = 0; r < 5; r++) {
+    const idxs = [r * 5, r * 5 + 1, r * 5 + 2, r * 5 + 3, r * 5 + 4];
+    if (idxs.every(marked)) return { name: `ወደጎን (Row ${r + 1})`, indices: idxs };
+  }
+  for (let c = 0; c < 5; c++) {
+    const idxs = [c, 5 + c, 10 + c, 15 + c, 20 + c];
+    if (idxs.every(marked)) return { name: `ወደታች (Col ${c + 1})`, indices: idxs };
+  }
+  if ([0, 6, 12, 18, 24].every(marked)) return { name: "አግዳሚ (Diagonal ↘)", indices: [0, 6, 12, 18, 24] };
+  if ([4, 8, 12, 16, 20].every(marked)) return { name: "አግዳሚ (Diagonal ↙)", indices: [4, 8, 12, 16, 20] };
+  if ([0, 4, 20, 24].every(marked)) return { name: "አራቱን ማዕዘናት (Four Corners)", indices: [0, 4, 20, 24] };
+  return null;
+}
+
+const players = new Map();
+const rooms = new Map();
+
+for (const s of STAKES) {
+  rooms.set(s, {
+    stake: s,
+    status: "picking",
+    timeLeft: PICK_SECONDS,
+    roundId: null,
+    pool: [],
+    drawn: [],
+    picks: new Map(),
+    pickTimer: null,
+    drawTimer: null,
+    nextTimer: null
+  });
+}
+
+function getTakenCards(room) {
+  const taken = [];
+  for (const p of room.picks.values()) {
+    for (const c of p.cards) taken.push(c);
+  }
+  return taken;
+}
+
+function getTotalCardsCount(room) {
+  let sum = 0;
+  for (const p of room.picks.values()) sum += p.cards.length;
+  return sum;
+}
+
+function emitRoomState(room) {
+  const totalCardsCount = getTotalCardsCount(room);
+  io.emit("room_state", {
+    stake: room.stake,
+    status: room.status,
+    timeLeft: room.timeLeft,
+    connectedPlayersCount: room.picks.size,
+    playersCount: totalCardsCount,
+    totalCardsCount,
+    takenCards: getTakenCards(room)
+  });
+}
+
+function startPicking(room) {
+  clearTimeout(room.drawTimer);
+  clearTimeout(room.nextTimer);
+  clearInterval(room.pickTimer);
+
+  room.status = "picking";
+  room.timeLeft = PICK_SECONDS;
+  room.drawn = [];
+  room.picks.clear();
+  emitRoomState(room);
+
+  room.pickTimer = setInterval(() => {
+    room.timeLeft -= 1;
+    io.emit("pick_tick", { stake: room.stake, timeLeft: room.timeLeft });
+    if (room.timeLeft <= 0) {
+      clearInterval(room.pickTimer);
+      startRound(room);
+    }
+  }, 1000);
+}
+
+function startRound(room) {
+  if (room.picks.size === 0) {
+    startPicking(room);
+    return;
+  }
+
+  const totalCardsCount = getTotalCardsCount(room);
+  room.status = "playing";
+  room.roundId = "R-" + Date.now().toString(36).toUpperCase().slice(-5);
+  room.pool = Array.from({ length: 75 }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+  room.drawn = [];
+
+  for (const [sockId, entry] of room.picks.entries()) {
+    const cost = entry.cards.length * room.stake;
+    const p = players.get(sockId);
+    if (p) {
+      p.balance = Math.max(0, Number((p.balance - cost).toFixed(2)));
+      io.to(sockId).emit("balance_update", { balance: p.balance });
+    }
+  }
+
+  io.emit("game_started", {
+    stake: room.stake,
+    roundId: room.roundId,
+    connectedPlayersCount: room.picks.size,
+    playersCount: totalCardsCount,
+    totalCardsCount
+  });
+
+  room.drawTimer = setInterval(() => drawBall(room), 2200);
+}
+
+function drawBall(room) {
+  if (room.status !== "playing") return;
+  if (!room.pool.length) {
+    finishRoundNoWinner(room);
+    return;
+  }
+
+  const ball = room.pool.pop();
+  room.drawn.push(ball);
+  io.emit("ball_drawn", { stake: room.stake, ball, drawn: room.drawn });
+
+  const drawnSet = new Set(room.drawn);
+  const winners = [];
+
+  for (const [sockId, entry] of room.picks.entries()) {
+    for (const cardNum of entry.cards) {
+      const board = buildCardBoard(cardNum);
+      const pattern = findWinningPattern(board, drawnSet);
+      if (pattern) {
+        winners.push({
+          socketId: sockId,
+          username: entry.username,
+          cardNum,
+          pattern
+        });
+      }
+    }
+  }
+
+  if (winners.length > 0) {
+    clearInterval(room.drawTimer);
+    room.status = "finished";
+
+    const totalCardsCount = getTotalCardsCount(room);
+    const totalPrize = Number((totalCardsCount * room.stake * DERASH_RATE).toFixed(2));
+    const sharePerWinner = Number((totalPrize / winners.length).toFixed(2));
+
+    const winnersPayload = winners.map((w) => ({
+      username: w.username,
+      cardNum: w.cardNum,
+      pattern: w.pattern,
+      prize: sharePerWinner
+    }));
+
+    for (const w of winners) {
+      const p = players.get(w.socketId);
+      if (p) {
+        p.balance = Number((p.balance + sharePerWinner).toFixed(2));
+        io.to(w.socketId).emit("balance_update", { balance: p.balance });
+      }
+    }
+
+    io.emit("round_winner", {
+      stake: room.stake,
+      roundId: room.roundId,
+      totalPrize,
+      winners: winnersPayload,
+      winner: winnersPayload[0],
+      nextPickSeconds: NEXT_PICK_SECONDS
+    });
+
+    room.nextTimer = setTimeout(() => startPicking(room), NEXT_PICK_SECONDS * 1000);
+  }
+}
+
+function finishRoundNoWinner(room) {
+  clearInterval(room.drawTimer);
+  room.status = "finished";
+  io.emit("round_winner", {
+    stake: room.stake,
+    roundId: room.roundId,
+    totalPrize: 0,
+    winners: [],
+    winner: null,
+    nextPickSeconds: NEXT_PICK_SECONDS
+  });
+  room.nextTimer = setTimeout(() => startPicking(room), NEXT_PICK_SECONDS * 1000);
+}
+
+io.on("connection", (socket) => {
+  players.set(socket.id, { username: "@player", balance: 100 });
+
+  socket.on("register_player", ({ username, balance } = {}) => {
+    const p = players.get(socket.id);
+    if (!p) return;
+    if (typeof username === "string" && username.trim()) p.username = username.trim();
+    if (typeof balance === "number" && !Number.isNaN(balance)) p.balance = balance;
+  });
+
+  socket.on("select_cards", ({ stake, cardNumbers } = {}) => {
+    const room = rooms.get(Number(stake));
+    if (!room || room.status !== "picking") return;
+
+    const p = players.get(socket.id) || { username: "@player", balance: 100 };
+    const cleanCards = Array.from(
+      new Set(
+        (Array.isArray(cardNumbers) ? cardNumbers : [])
+          .map(Number)
+          .filter((n) => Number.isInteger(n) && n >= 1 && n <= 500)
+      )
+    ).slice(0, 2);
+
+    const takenByOthers = new Set();
+    for (const [sid, entry] of room.picks.entries()) {
+      if (sid !== socket.id) entry.cards.forEach((c) => takenByOthers.add(c));
+    }
+
+    const allowed = cleanCards.filter((c) => !takenByOthers.has(c));
+    if (allowed.length) room.picks.set(socket.id, { username: p.username, cards: allowed });
+    else room.picks.delete(socket.id);
+
+    socket.emit("cards_confirmed", { stake: room.stake, cardNumbers: allowed });
+    emitRoomState(room);
+  });
+
+  socket.on("disconnect", () => {
+    players.delete(socket.id);
+    for (const room of rooms.values()) {
+      if (room.picks.delete(socket.id)) emitRoomState(room);
+    }
+  });
+});
+
+for (const room of rooms.values()) startPicking(room);
+
+server.listen(PORT, () => {
+  console.log(`አባይና ጣና ቢንጎ ሰርቨር በ http://localhost:${PORT} ላይ ጀምሯል`);
+});
