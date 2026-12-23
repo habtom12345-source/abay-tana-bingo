@@ -1248,5 +1248,50 @@
 })();
 </script>
 
+
+<script>
+(function () {
+  function applyVerifiedPhoneState(user) {
+    const phone = (user?.phone || user?.phone_number || "").trim();
+    const isVerified = Boolean(user?.phone_verified && phone);
+
+    document
+      .querySelectorAll("[data-phone-input], #profile-phone, #wallet-phone, #withdraw-phone, input[type="tel"]")
+      .forEach((input) => {
+        if (phone) input.value = phone;
+        if (isVerified) input.readOnly = true;
+      });
+
+    document
+      .querySelectorAll("[data-share-contact], .share-contact-btn, #share-contact-btn, button, .btn")
+      .forEach((el) => {
+        const txt = (el.textContent || "").toLowerCase();
+        if (el.matches("[data-share-contact], .share-contact-btn, #share-contact-btn") || txt.includes("share contact") || txt.includes("ስልክ ቁጥር አጋራ")) {
+          el.style.display = isVerified ? "none" : "";
+          el.disabled = isVerified;
+        }
+      });
+
+    document.querySelectorAll("[data-phone-badge]").forEach((badge) => {
+      badge.textContent = isVerified ? "Verified" : "Unverified";
+    });
+  }
+
+  window.applyVerifiedPhoneState = applyVerifiedPhoneState;
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const tg = window.Telegram?.WebApp;
+    const initData = tg?.initData || "";
+    fetch("/api/me", { headers: initData ? { "x-init-data": initData } : {} })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const u = data?.user || data;
+        if (u) applyVerifiedPhoneState(u);
+      })
+      .catch(() => {});
+  });
+})();
+</script>
+
 </body>
 </html>
