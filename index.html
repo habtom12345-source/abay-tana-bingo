@@ -1293,5 +1293,29 @@
 })();
 </script>
 
+
+<script>
+(function () {
+  function hideVerifiedShareButtons() {
+    if (!window.__VERIFIED_PHONE_LOCKED__) return;
+    document.querySelectorAll("[data-share-contact], .share-contact-btn, #share-contact-btn, button, .btn").forEach((el) => {
+      const txt = (el.textContent || "").toLowerCase();
+      if (el.matches("[data-share-contact], .share-contact-btn, #share-contact-btn") || txt.includes("share contact") || txt.includes("ስልክ ቁጥር አጋራ")) {
+        el.style.setProperty("display", "none", "important");
+        el.disabled = true;
+      }
+    });
+  }
+  const orig = window.applyVerifiedPhoneState;
+  window.applyVerifiedPhoneState = function (user) {
+    const phone = (user?.phone || user?.phone_number || "").trim();
+    window.__VERIFIED_PHONE_LOCKED__ = Boolean(user?.phone_verified && phone);
+    if (typeof orig === "function") orig(user);
+    hideVerifiedShareButtons();
+  };
+  new MutationObserver(hideVerifiedShareButtons).observe(document.body || document.documentElement, { childList: true, subtree: true });
+})();
+</script>
+
 </body>
 </html>
