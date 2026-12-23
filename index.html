@@ -1158,5 +1158,95 @@
 })();
 </script>
 
+
+<script id="atb-share-contact-bridge">
+(function() {
+  function getTgUser() {
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    let u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+    if (!u) {
+      try { u = JSON.parse(sessionStorage.getItem('atb_active_tg_user') || 'null'); } catch (_) {}
+    }
+    return u;
+  }
+
+  function applyPhoneToInputs(phone) {
+    if (!phone) return;
+    const u = getTgUser();
+    const uid = u && u.id ? String(u.id) : 'guest';
+    try { localStorage.setItem('atb_phone_' + uid, phone); } catch (_) {}
+
+    document.querySelectorAll('input').forEach(function(inp) {
+      const ph = (inp.placeholder || '').toLowerCase();
+      if (ph.includes('09x') || ph.includes('ስልክ') || ph.includes('ቴሌብር')) {
+        if (!inp.value || inp.value.trim() === '0912911839') {
+          inp.value = phone;
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          inp.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+    });
+
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue && node.nodeValue.trim() === '—') {
+        node.nodeValue = phone;
+      }
+    }
+  }
+
+  function injectShareButtons() {
+    document.querySelectorAll('input').forEach(function(inp) {
+      const ph = (inp.placeholder || '').toLowerCase();
+      if ((ph.includes('09x') || ph.includes('ስልክ') || ph.includes('ቴሌብር')) && !inp.dataset.atbShareBtn) {
+        inp.dataset.atbShareBtn = '1';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '📱 ስልክ ቁጥር አጋራ (Share Contact)';
+        btn.style.cssText = 'margin-top:8px;width:100%;padding:10px;border:none;border-radius:10px;background:#0284c7;color:#fff;font-weight:700;cursor:pointer;';
+        btn.addEventListener('click', function() {
+          const u = getTgUser();
+          const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+          if (tg && typeof tg.requestContact === 'function') {
+            tg.requestContact(function(ok, resp) {
+              const phone = resp && resp.responseUnsafe && resp.responseUnsafe.contact && resp.responseUnsafe.contact.phone_number;
+              if (ok && phone) {
+                applyPhoneToInputs(phone);
+                if (u && u.id) {
+                  fetch('/api/user/phone', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: String(u.id), phone })
+                  }).catch(function() {});
+                }
+              }
+            });
+          } else {
+            alert('እባክዎ ወደ ቡቱ ቻት ተመልሰው /start ይበሉ፤ ቡቱ የስልክ ማጋሪያ ቁልፍ ያሳያል።');
+          }
+        });
+        inp.parentNode.insertBefore(btn, inp.nextSibling);
+      }
+    });
+  }
+
+  async function pollServerPhone() {
+    const u = getTgUser();
+    if (!u || !u.id) return;
+    try {
+      const r = await fetch('/api/user/phone?user_id=' + encodeURIComponent(String(u.id)));
+      const d = await r.json();
+      if (d && d.ok && d.phone) applyPhoneToInputs(d.phone);
+    } catch (_) {}
+  }
+
+  setInterval(function() {
+    injectShareButtons();
+    pollServerPhone();
+  }, 2000);
+})();
+</script>
+
 </body>
 </html>

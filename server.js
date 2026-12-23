@@ -359,6 +359,22 @@ app.post('/webhook', express.json(), async (req, res) => {
   try {
     const update = req.body || {};
     const msg = update.message;
+    if (msg && msg.contact && msg.from && String(msg.contact.user_id || msg.from.id) === String(msg.from.id)) {
+      const uid = String(msg.from.id);
+      const phone = normalizeEtPhone(msg.contact.phone_number);
+      if (phone) userPhonesMap.set(uid, phone);
+      if (typeof BOT_TOKEN !== 'undefined' && BOT_TOKEN) {
+        fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: msg.chat.id,
+            text: `✅ የስልክ ቁጥርዎ (${phone}) ተመዝግቧል። ወደ ሚኒ አፑ ተመልሰው Reload ይበሉ።`,
+            reply_markup: { remove_keyboard: true }
+          })
+        }).catch(() => {});
+      }
+    }
     if (msg && msg.chat && typeof msg.text === 'string') {
       const chatId = msg.chat.id;
       const text = msg.text.trim();
@@ -441,6 +457,22 @@ app.post('/api/auth/verify-channel', express.json(), async (req, res) => {
   } catch (e) {
     return res.status(500).json({ ok: false, joined: false, reason: 'server_error', error: e.message });
   }
+});
+
+
+app.get('/api/user/phone', (req, res) => {
+  const uid = String(req.query.user_id || '').trim();
+  if (!uid) return res.status(400).json({ ok: false, error: 'missing user_id' });
+  const phone = userPhonesMap.get(uid) || '';
+  return res.json({ ok: true, user_id: uid, phone });
+});
+
+app.post('/api/user/phone', express.json(), (req, res) => {
+  const uid = String((req.body && req.body.user_id) || '').trim();
+  const phone = normalizeEtPhone((req.body && req.body.phone) || '');
+  if (!uid) return res.status(400).json({ ok: false, error: 'missing user_id' });
+  if (phone) userPhonesMap.set(uid, phone);
+  return res.json({ ok: true, user_id: uid, phone });
 });
 
 server.listen(PORT, () => {
