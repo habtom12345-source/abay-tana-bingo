@@ -357,7 +357,7 @@
     <div id="screen-wallet" class="card-box hidden">
       <h2>Wallet</h2>
       <div class="wallet-user-bar">
-        <div><div class="wallet-phone-lbl" id="wallet-phone-display">0912911839</div><div class="wallet-user-sub">Username: <span id="wallet-user-display">@player</span></div></div>
+        <div><div class="wallet-phone-lbl" id="wallet-phone-display">—</div><div class="wallet-user-sub">Username: <span id="wallet-user-display">@new_player</span></div></div>
         <span class="verified-pill">✔ Verified</span>
       </div>
       <div class="wallet-subtabs">
@@ -396,7 +396,7 @@
     <div id="screen-profile" class="card-box hidden">
       <h2>👤 መገለጫ (Profile)</h2>
       <div class="profile-hero-card">
-        <div><div class="profile-name-big" id="prof-header-name">ተጫዋች</div><div class="profile-sub-id"><span id="prof-header-user">@player</span> • ID: <strong style="color:#ffe066;">ATB-1001</strong></div></div>
+        <div><div class="profile-name-big" id="prof-header-name">ተጫዋች</div><div class="profile-sub-id"><span id="prof-header-user">@new_player</span> • ID: <strong style="color:#ffe066;">ATB-NEW</strong></div></div>
         <span class="verified-pill">✔ Verified</span>
       </div>
       <div class="profile-mini-stats">
@@ -405,8 +405,8 @@
       </div>
       <div class="profile-card">
         <label class="field-lbl">ሙሉ ስም</label><input type="text" id="prof-fullname" class="amt-input" value="ተጫዋች" />
-        <label class="field-lbl">Username</label><input type="text" id="prof-username" class="amt-input" value="@player" />
-        <label class="field-lbl">ስልክ ቁጥር / ቴሌብር</label><input type="tel" id="prof-phone" class="amt-input" value="0912911839" />
+        <label class="field-lbl">Username</label><input type="text" id="prof-username" class="amt-input" value="@new_player" />
+        <label class="field-lbl">ስልክ ቁጥር / ቴሌብር</label><input type="tel" id="prof-phone" class="amt-input" value="" placeholder="09XXXXXXXX" />
         <button class="btn btn-primary" style="width:100%;" onclick="saveProfile()">መረጃ አስቀምጥ</button>
         <div class="status-note" id="profile-status"></div>
       </div>
@@ -432,12 +432,12 @@
     const TOTAL_CARDS = 500, MAX_CARDS_PER_PLAYER = 2, PICK_COUNTDOWN_SECONDS = 70, TELEBIRR_RECEIVE_NUMBER = "0987851667", DERASH_RATE = 0.75;
     const MIN_DEPOSIT_BIRR = 20, MIN_WITHDRAW_BIRR = 200;
 
-    let balance = 100, stake = 10, playersCount = 0, totalCardsCount = 0, externalRoomPlayersCount = null;
+    let balance = 20, stake = 10, playersCount = 0, totalCardsCount = 0, externalRoomPlayersCount = null;
     let selectedCards = [], takenCards = new Set(), activeGameId = null, activeHistoryIndex = -1;
     let drawn = new Set(), drawnOrder = [], playerBoards = [];
     let pickCountdownTimer = null, winnerRedirectTimer = null, pickTimeLeft = PICK_COUNTDOWN_SECONDS;
     let gameOver = false, isMuted = false, serverDrivenRoom = false, historyFilter = "all";
-    let playerFullName = "ተጫዋች", playerPhone = "0912911839", playerUsername = "@player";
+    let playerFullName = "ተጫዋች", playerPhone = "0912911839", playerUsername = "@new_player";
     let gameRecords = [], transactions = [], socket = null;
 
     const calculateDerash = (cardsCount, b) => Number((cardsCount * b * DERASH_RATE).toFixed(2));
@@ -523,7 +523,7 @@
     function saveProfile() {
       playerFullName = document.getElementById("prof-fullname").value.trim() || "ተጫዋች";
       const u = document.getElementById("prof-username").value.trim();
-      playerUsername = u ? (u.startsWith("@") ? u : "@" + u) : "@player";
+      playerUsername = u ? (u.startsWith("@") ? u : "@" + u) : "@new_player";
       playerPhone = document.getElementById("prof-phone").value.trim() || playerPhone;
       syncIdentity(); saveState();
       if (socket && socket.connected) socket.emit("register_player", { username: playerUsername, balance });
@@ -764,7 +764,7 @@
       document.getElementById("win-modal-title").textContent = list.length > 1 ? `🏆 BINGO! ${list.length} አሸናፊዎች ተከፋፈሉ!` : "🏆 BINGO! አሸናፊ ተገኘ!";
       document.getElementById("win-total-pot").textContent = `${formatBirr(totalPot)} ብር`;
       document.getElementById("win-count").textContent = list.length;
-      document.getElementById("winner-list-box").innerHTML = list.map(w => `<div class="winner-row"><span><strong>${w.username||"@player"}</strong> (#${w.cardNum})</span><strong style="color:#ffe066;">${formatBirr(w.prize)} ብር</strong></div>`).join("");
+      document.getElementById("winner-list-box").innerHTML = list.map(w => `<div class="winner-row"><span><strong>${w.username||"@new_player"}</strong> (#${w.cardNum})</span><strong style="color:#ffe066;">${formatBirr(w.prize)} ብር</strong></div>`).join("");
       const first = list[0], patSet = new Set((first.pattern && first.pattern.indices) || []);
       document.getElementById("win-pattern-label").textContent = `ፓተርን: ${(first.pattern && first.pattern.name) || "BINGO"}`;
       document.getElementById("winner-board-grid").innerHTML = buildCardBoard(first.cardNum).map((val, idx) => `<div class="cm-cell ${patSet.has(idx)?'win-pat':val==='FREE'?'free':drawn.has(val)?'marked':''}">${val==='FREE'?'✦':val}</div>`).join("");
@@ -1008,5 +1008,33 @@
   }
 })();
 </script>
+
+<script>
+(function() {
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+  const uid = u && u.id ? String(u.id) : 'guest';
+
+  // Ensure new user never inherits admin phone 0912911839
+  document.addEventListener('DOMContentLoaded', function() {
+    const inputs = Array.from(document.querySelectorAll('input'));
+    inputs.forEach(function(inp) {
+      if (inp.value && inp.value.trim() === '0912911839' && uid !== 'guest') {
+        inp.value = '';
+        inp.placeholder = '09XXXXXXXX';
+      }
+    });
+    // Reset stale 95/100 demo balance key if marked as fresh bonus test
+    const bonusKey = 'atb_welcome_20_' + uid;
+    if (!localStorage.getItem(bonusKey)) {
+      localStorage.setItem(bonusKey, '1');
+      if (localStorage.getItem('atb_balance') && Number(localStorage.getItem('atb_balance')) > 20) {
+        localStorage.setItem('atb_balance', '20');
+      }
+    }
+  });
+})();
+</script>
+
 </body>
 </html>
