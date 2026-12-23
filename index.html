@@ -1036,5 +1036,127 @@
 })();
 </script>
 
+
+<script id="atb-per-user-profile-sync">
+(function() {
+  const ADMIN_PHONE = '0912911839';
+
+  function getUser() {
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    let u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+    if (!u && tg && tg.initData) {
+      try {
+        const s = new URLSearchParams(String(tg.initData)).get('user');
+        if (s) u = JSON.parse(s);
+      } catch (_) {}
+    }
+    if (u && u.id) {
+      try { sessionStorage.setItem('atb_active_tg_user', JSON.stringify(u)); } catch (_) {}
+      return u;
+    }
+    try {
+      const saved = sessionStorage.getItem('atb_active_tg_user');
+      if (saved) return JSON.parse(saved);
+    } catch (_) {}
+    return null;
+  }
+
+  function applyProfileIsolation() {
+    const u = getUser();
+    const uid = u && u.id ? String(u.id) : 'guest';
+    const handle = u && u.username ? '@' + u.username : ('user_' + uid);
+    const fullName = u
+      ? ([u.first_name, u.last_name].filter(Boolean).join(' ') || handle)
+      : 'ተጫዋች';
+    const codeId = u && u.id ? ('ATB-' + u.id) : 'ATB-GUEST';
+
+    const phoneKey = 'atb_phone_' + uid;
+    const balKey = 'atb_bal_' + uid;
+
+    // Clear legacy shared demo keys so new players never inherit old balances/phones
+    ['atb_balance', 'walletBalance', 'userPhone', 'telebirrPhone'].forEach(function(k) {
+      if (localStorage.getItem(k) === ADMIN_PHONE || Number(localStorage.getItem(k)) > 20) {
+        localStorage.removeItem(k);
+      }
+    });
+
+    if (localStorage.getItem(balKey) === null) {
+      localStorage.setItem(balKey, '20');
+    }
+
+    const savedPhone = localStorage.getItem(phoneKey) || '';
+
+    // Update visible text nodes that had hardcoded demo identity/phone/balance
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const t = node.nodeValue;
+      if (!t) continue;
+      if (t.includes('@player')) node.nodeValue = t.replace(/@player/g, handle);
+      if (t.includes('ATB-1001') || t.includes('ATB-NEW')) {
+        node.nodeValue = t.replace(/ATB-(1001|NEW)/g, codeId);
+      }
+      if (t.trim() === ADMIN_PHONE) {
+        node.nodeValue = savedPhone || '—';
+      }
+      if (t.includes('356.25')) {
+        const b = localStorage.getItem(balKey) || '20';
+        node.nodeValue = t.replace(/356.25/g, b);
+      }
+    }
+
+    // Update inputs (Full Name, Username, Phone / Telebirr)
+    document.querySelectorAll('input').forEach(function(inp) {
+      const val = (inp.value || '').trim();
+      const ph = (inp.placeholder || '').toLowerCase();
+      if (val === '@player' || val === '@new_player') {
+        inp.value = handle;
+      } else if (val === 'ተጫዋች' && u && u.first_name) {
+        inp.value = fullName;
+      } else if (val === ADMIN_PHONE || ph.includes('09') || ph.includes('ስልክ') || ph.includes('ቴሌብር')) {
+        if (val === ADMIN_PHONE) {
+          inp.value = savedPhone;
+        }
+        inp.placeholder = '09XXXXXXXX';
+        if (!inp.dataset.atbBound) {
+          inp.dataset.atbBound = '1';
+          inp.addEventListener('change', function() {
+            const clean = (inp.value || '').trim();
+            if (clean === ADMIN_PHONE) {
+              inp.value = '';
+              return;
+            }
+            localStorage.setItem(phoneKey, clean);
+            syncProfileToServer(uid, handle, fullName, clean);
+          });
+        }
+      }
+    });
+
+    // Sync profile metadata with backend if endpoint exists
+    syncProfileToServer(uid, handle, fullName, savedPhone);
+  }
+
+  function syncProfileToServer(uid, handle, fullName, phone) {
+    if (!uid || uid === 'guest') return;
+    fetch('/api/auth/verify-channel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user: { id: uid, username: handle.replace(/^@/, ''), first_name: fullName, phone: phone || '' },
+        grantBonus: false
+      })
+    }).catch(function() {});
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() { setTimeout(applyProfileIsolation, 150); });
+  } else {
+    setTimeout(applyProfileIsolation, 150);
+  }
+  setInterval(applyProfileIsolation, 1500);
+})();
+</script>
+
 </body>
 </html>
