@@ -936,7 +936,7 @@
           'Content-Type': 'application/json',
           'x-telegram-init-data': initData
         },
-        body: JSON.stringify({ user: unsafeUser, grantBonus: !!grantBonus })
+        body: JSON.stringify({ user: unsafeUser, initData: initData, grantBonus: !!grantBonus })
       });
       const data = await res.json().catch(() => ({}));
 
@@ -957,7 +957,7 @@
           });
         }
       } else {
-        showGate('ገና @abaytanabingo ቻናል አልተቀላቀሉም። መጀመሪያ Join ይበሉና Verify & Play ይጫኑ።');
+        showGate(data.description || (res.status === 401 ? 'የTelegram መግቢያ አልተገኘም። ቡቱን እንደገና በ /start ይክፈቱ።' : 'ገና @abaytanabingo ቻናል አልተቀላቀሉም። መጀመሪያ Join ይበሉና Verify & Play ይጫኑ።'));
       }
     } catch (e) {
       showGate('የኔትወርክ ችግር አጋጥሟል። እንደገና ይሞክሩ።');

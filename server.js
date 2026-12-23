@@ -384,15 +384,24 @@ app.post('/webhook', express.json(), async (req, res) => {
   }
 });
 
-app.post('/api/auth/verify-channel', optionalTelegramAuth, express.json(), async (req, res) => {
+app.post('/api/auth/verify-channel', express.json(), async (req, res) => {
   try {
-    const tgUser = req.tgUser || (req.body && req.body.user) || null;
+    const rawInit = String(req.headers['x-telegram-init-data'] || (req.body && req.body.initData) || '').trim();
+    let parsedUser = null;
+    if (rawInit) {
+      try {
+        const params = new URLSearchParams(rawInit);
+        const uStr = params.get('user');
+        if (uStr) parsedUser = JSON.parse(uStr);
+      } catch (_) {}
+    }
+    const tgUser = (req.tgUser && req.tgUser.id ? req.tgUser : null) || parsedUser || (req.body && req.body.user) || null;
     const uid = tgUser && tgUser.id ? String(tgUser.id) : '';
     if (!uid) {
-      return res.status(401).json({ ok: false, error: 'Missing Telegram user' });
+      return res.status(401).json({ ok: false, joined: false, reason: 'missing_user', error: 'Missing Telegram user' });
     }
     if (!BOT_TOKEN) {
-      return res.status(500).json({ ok: false, error: 'BOT_TOKEN not configured' });
+      return res.status(500).json({ ok: false, joined: false, reason: 'missing_bot_token', error: 'BOT_TOKEN not configured' });
     }
     const chatId = REQUIRED_CHANNEL.startsWith('@') || REQUIRED_CHANNEL.startsWith('-')
       ? REQUIRED_CHANNEL
@@ -400,16 +409,28 @@ app.post('/api/auth/verify-channel', optionalTelegramAuth, express.json(), async
     const tgRes = await fetch(
       `https://api.telegram.org/bot${BOT_TOKEN}/getChatMember?chat_id=${encodeURIComponent(chatId)}&user_id=${uid}`
     );
-    const tgData = await tgRes.json();
-    const status = tgData && tgData.result ? tgData.result.status : '';
+    const tgData = await tgRes.json().catch(() => ({}));
+    if (!tgData || !tgData.ok) {
+      return res.status(502).json({
+        ok: false,
+        joined: false,
+        reason: 'telegram_api_error',
+        description: (tgData && tgData.description) || 'getChatMember failed',
+        channel: chatId,
+      });
+    }
+    const status = tgData.result ? tgData.result.status : '';
     const joined = ['member', 'administrator', 'creator'].includes(status);
     if (!joined) {
       return res.status(403).json({ ok: false, joined: false, status, channel: chatId });
     }
-    await grantWelcomeBonusIfNeeded(uid);
+    if (req.body && req.body.grantBonus) {
+      await grantWelcomeBonusIfNeeded(uid);
+    }
     return res.json({
       ok: true,
       joined: true,
+      status,
       channel: chatId,
       user: {
         id: uid,
@@ -418,7 +439,7 @@ app.post('/api/auth/verify-channel', optionalTelegramAuth, express.json(), async
       },
     });
   } catch (e) {
-    return res.status(500).json({ ok: false, error: e.message });
+    return res.status(500).json({ ok: false, joined: false, reason: 'server_error', error: e.message });
   }
 });
 
