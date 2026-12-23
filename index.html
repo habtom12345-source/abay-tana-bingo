@@ -872,5 +872,114 @@
   };
 })();
 </script>
+
+<div id="atb-channel-gate" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(4,24,22,0.92);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px;font-family:sans-serif;">
+  <div style="width:100%;max-width:380px;background:#0f3a36;border:1px solid rgba(255,255,255,0.18);border-radius:18px;padding:22px;color:#fff;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,0.45);">
+    <div style="font-size:38px;margin-bottom:8px;">📢</div>
+    <h3 style="margin:0 0 8px;font-size:20px;color:#ffd166;">መጀመሪያ ቻናላችንን ይቀላቀሉ!</h3>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.5;color:#d9f2ee;">
+      ጨዋታውን ለመጀመር <b>@abaytanabingo</b> ቻናልን ይቀላቀሉ፤ ከዚያ <b>Verify &amp; Play</b> በመጫን የ<b>20 ብር</b> መግቢያ ቦነስ ያግኙ።
+    </p>
+    <a id="atb-join-btn" href="https://t.me/abaytanabingo" target="_blank" rel="noopener"
+       style="display:block;width:100%;box-sizing:border-box;padding:13px;margin-bottom:10px;border-radius:12px;background:#1d9bf0;color:#fff;text-decoration:none;font-weight:700;font-size:15px;">
+      📢 ቻናሉን ይቀላቀሉ (@abaytanabingo)
+    </a>
+    <button id="atb-verify-btn" type="button"
+            style="width:100%;padding:13px;border:none;border-radius:12px;background:#16a34a;color:#fff;font-weight:700;font-size:15px;cursor:pointer;">
+      ✅ Verify &amp; Play
+    </button>
+    <div id="atb-gate-msg" style="margin-top:12px;font-size:13px;color:#fca5a5;min-height:18px;"></div>
+  </div>
+</div>
+
+
+<script>
+(function() {
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg) {
+    tg.ready();
+    tg.expand();
+  }
+  const gate = document.getElementById('atb-channel-gate');
+  const msgEl = document.getElementById('atb-gate-msg');
+  const verifyBtn = document.getElementById('atb-verify-btn');
+  const joinBtn = document.getElementById('atb-join-btn');
+
+  function showGate(text) {
+    if (!gate) return;
+    gate.style.display = 'flex';
+    if (msgEl && text) msgEl.textContent = text;
+  }
+  function hideGate() {
+    if (gate) gate.style.display = 'none';
+  }
+
+  async function checkChannel(grantBonus) {
+    const initData = tg && tg.initData ? tg.initData : '';
+    const unsafeUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+
+    if (!initData && !unsafeUser) {
+      showGate('እባክዎ መተግበሪያውን በTelegram ቡት በኩል ይክፈቱ።');
+      return;
+    }
+
+    if (verifyBtn) {
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = '⏳ በማረጋገጥ ላይ...';
+    }
+    if (msgEl) msgEl.textContent = '';
+
+    try {
+      const res = await fetch('/api/auth/verify-channel', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-telegram-init-data': initData
+        },
+        body: JSON.stringify({ user: unsafeUser, grantBonus: !!grantBonus })
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok && data.ok && data.joined) {
+        if (data.channel) {
+          const clean = String(data.channel).replace(/^@/, '');
+          if (joinBtn) {
+            joinBtn.href = 'https://t.me/' + clean;
+            joinBtn.textContent = '📢 ቻናሉን ይቀላቀሉ (@' + clean + ')';
+          }
+        }
+        hideGate();
+        if (grantBonus && tg && tg.showPopup) {
+          tg.showPopup({
+            title: 'እንኳን ደስ አሉ!',
+            message: 'ቻናሉ ተረጋግጧል። የ20 ብር መግቢያ ቦነስ ተሰጥቶዎታል።',
+            buttons: [{ type: 'ok' }]
+          });
+        }
+      } else {
+        showGate('ገና @abaytanabingo ቻናል አልተቀላቀሉም። መጀመሪያ Join ይበሉና Verify & Play ይጫኑ።');
+      }
+    } catch (e) {
+      showGate('የኔትወርክ ችግር አጋጥሟል። እንደገና ይሞክሩ።');
+    } finally {
+      if (verifyBtn) {
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = '✅ Verify & Play';
+      }
+    }
+  }
+
+  if (verifyBtn) {
+    verifyBtn.addEventListener('click', function() { checkChannel(true); });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() { checkChannel(false); });
+  } else {
+    checkChannel(false);
+  }
+})();
+</script>
+
 </body>
 </html>
