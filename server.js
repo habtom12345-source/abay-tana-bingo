@@ -275,8 +275,9 @@ io.on("connection", (socket) => {
 
 
 const { recordDeposit, recordWithdrawal, getStaffReport } = require('./payments');
+const { requireAdminKey, optionalTelegramAuth } = require('./telegramAuth');
 
-app.post('/api/wallet/deposit', (req, res) => {
+app.post('/api/wallet/deposit', optionalTelegramAuth, (req, res) => {
   try {
     const data = recordDeposit({ ...req.body, staffName: req.body.staffName || 'habtom' });
     res.json({ ok: true, ...data });
@@ -285,7 +286,7 @@ app.post('/api/wallet/deposit', (req, res) => {
   }
 });
 
-app.post('/api/wallet/withdraw', (req, res) => {
+app.post('/api/wallet/withdraw', optionalTelegramAuth, (req, res) => {
   try {
     const data = recordWithdrawal({ ...req.body, staffName: req.body.staffName || 'habtom' });
     res.json({ ok: true, ...data });
@@ -294,7 +295,7 @@ app.post('/api/wallet/withdraw', (req, res) => {
   }
 });
 
-app.get('/api/admin/reports/staff', (req, res) => {
+app.get('/api/admin/reports/staff', requireAdminKey, (req, res) => {
   res.json({ ok: true, staff: getStaffReport(req.query.date || '') });
 });
 
