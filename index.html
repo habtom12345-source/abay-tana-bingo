@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="am">
 <head>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>አባይና ጣና ቢንጎ — Mini App</title>
@@ -913,12 +914,30 @@
   }
 
   function getTgContext() {
-    const initData = tg && tg.initData ? String(tg.initData) : '';
-    let user = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+    const wTg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : tg;
+    let initData = wTg && wTg.initData ? String(wTg.initData) : '';
+    if (!initData) {
+      try {
+        const h = String(window.location.hash || '');
+        const q = String(window.location.search || '');
+        const raw = (h.includes('tgWebAppData=') ? h.split('tgWebAppData=')[1].split('&')[0] : '')
+          || (new URLSearchParams(q).get('tgWebAppData') || '');
+        if (raw) initData = decodeURIComponent(raw);
+      } catch (_) {}
+    }
+    let user = (wTg && wTg.initDataUnsafe && wTg.initDataUnsafe.user) ? wTg.initDataUnsafe.user : null;
     if (!user && initData) {
       try {
         const uStr = new URLSearchParams(initData).get('user');
         if (uStr) user = JSON.parse(uStr);
+      } catch (_) {}
+    }
+    if (user && user.id) {
+      try { sessionStorage.setItem('atb_tg_user', JSON.stringify(user)); } catch (_) {}
+    } else {
+      try {
+        const saved = sessionStorage.getItem('atb_tg_user');
+        if (saved) user = JSON.parse(saved);
       } catch (_) {}
     }
     return { initData, user };
