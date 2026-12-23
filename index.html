@@ -873,6 +873,7 @@
 })();
 </script>
 
+
 <div id="atb-channel-gate" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(4,24,22,0.92);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px;font-family:sans-serif;">
   <div style="width:100%;max-width:380px;background:#0f3a36;border:1px solid rgba(255,255,255,0.18);border-radius:18px;padding:22px;color:#fff;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,0.45);">
     <div style="font-size:38px;margin-bottom:8px;">📢</div>
@@ -888,17 +889,14 @@
             style="width:100%;padding:13px;border:none;border-radius:12px;background:#16a34a;color:#fff;font-weight:700;font-size:15px;cursor:pointer;">
       ✅ Verify &amp; Play
     </button>
-    <div id="atb-gate-msg" style="margin-top:12px;font-size:13px;color:#fca5a5;min-height:18px;"></div>
+    <div id="atb-gate-msg" style="margin-top:12px;font-size:13px;color:#fca5a5;min-height:18px;word-break:break-word;"></div>
   </div>
 </div>
-
-
 <script>
 (function() {
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
   if (tg) {
-    tg.ready();
-    tg.expand();
+    try { tg.ready(); tg.expand(); } catch (_) {}
   }
   const gate = document.getElementById('atb-channel-gate');
   const msgEl = document.getElementById('atb-gate-msg');
@@ -908,18 +906,28 @@
   function showGate(text) {
     if (!gate) return;
     gate.style.display = 'flex';
-    if (msgEl && text) msgEl.textContent = text;
+    if (msgEl && typeof text === 'string') msgEl.textContent = text;
   }
   function hideGate() {
     if (gate) gate.style.display = 'none';
   }
 
-  async function checkChannel(grantBonus) {
-    const initData = tg && tg.initData ? tg.initData : '';
-    const unsafeUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+  function getTgContext() {
+    const initData = tg && tg.initData ? String(tg.initData) : '';
+    let user = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+    if (!user && initData) {
+      try {
+        const uStr = new URLSearchParams(initData).get('user');
+        if (uStr) user = JSON.parse(uStr);
+      } catch (_) {}
+    }
+    return { initData, user };
+  }
 
-    if (!initData && !unsafeUser) {
-      showGate('እባክዎ መተግበሪያውን በTelegram ቡት በኩል ይክፈቱ።');
+  async function checkChannel(grantBonus) {
+    const { initData, user } = getTgContext();
+    if (!user || !user.id) {
+      showGate('Telegram user አልተገኘም። ቡቱን በ /start እንደገና ይክፈቱ (v2).');
       return;
     }
 
@@ -930,13 +938,13 @@
     if (msgEl) msgEl.textContent = '';
 
     try {
-      const res = await fetch('/api/auth/verify-channel', {
+      const res = await fetch('/api/auth/verify-channel?v=' + Date.now(), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-telegram-init-data': initData
         },
-        body: JSON.stringify({ user: unsafeUser, initData: initData, grantBonus: !!grantBonus })
+        body: JSON.stringify({ user, initData, grantBonus: !!grantBonus })
       });
       const data = await res.json().catch(() => ({}));
 
@@ -957,10 +965,11 @@
           });
         }
       } else {
-        showGate([data.reason, data.description, data.error, data.status].filter(Boolean).join(' | ') || (res.status === 401 ? 'የTelegram መግቢያ አልተገኘም። ቡቱን እንደገና በ /start ይክፈቱ።' : 'ገና @abaytanabingo ቻናል አልተቀላቀሉም። መጀመሪያ Join ይበሉና Verify & Play ይጫኑ።'));
+        const diag = [data.reason, data.description, data.error, data.status].filter(Boolean).join(' | ');
+        showGate(diag || 'ገና @abaytanabingo ቻናል አልተቀላቀሉም። መጀመሪያ Join ይበሉና Verify & Play ይጫኑ።');
       }
     } catch (e) {
-      showGate('የኔትወርክ ችግር አጋጥሟል። እንደገና ይሞክሩ።');
+      showGate('የኔትወርክ ችግር: ' + (e && e.message ? e.message : 'retry'));
     } finally {
       if (verifyBtn) {
         verifyBtn.disabled = false;
@@ -980,6 +989,5 @@
   }
 })();
 </script>
-
 </body>
 </html>
