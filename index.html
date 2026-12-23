@@ -957,7 +957,7 @@
           });
         }
       } else {
-        showGate(data.description || (res.status === 401 ? 'የTelegram መግቢያ አልተገኘም። ቡቱን እንደገና በ /start ይክፈቱ።' : 'ገና @abaytanabingo ቻናል አልተቀላቀሉም። መጀመሪያ Join ይበሉና Verify & Play ይጫኑ።'));
+        showGate([data.reason, data.description, data.error, data.status].filter(Boolean).join(' | ') || (res.status === 401 ? 'የTelegram መግቢያ አልተገኘም። ቡቱን እንደገና በ /start ይክፈቱ።' : 'ገና @abaytanabingo ቻናል አልተቀላቀሉም። መጀመሪያ Join ይበሉና Verify & Play ይጫኑ።'));
       }
     } catch (e) {
       showGate('የኔትወርክ ችግር አጋጥሟል። እንደገና ይሞክሩ።');
