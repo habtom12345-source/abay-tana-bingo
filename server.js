@@ -301,6 +301,127 @@ app.get('/api/admin/reports/staff', requireAdminKey, (req, res) => {
 
 for (const room of rooms.values()) startPicking(room);
 
+
+/* ATB_BOT_WEBHOOK */
+const BOT_TOKEN = process.env.BOT_TOKEN || '';
+const REQUIRED_CHANNEL = (process.env.CHANNEL_USERNAME || process.env.REQUIRED_CHANNEL || '@abaytanabingo').trim();
+const APP_URL = process.env.APP_URL || 'https://abay-tana-bingo.onrender.com';
+
+let paymentsMod = {};
+try { paymentsMod = require('./payments'); } catch (_) {}
+
+async function grantWelcomeBonusIfNeeded(userId) {
+  if (!userId) return;
+  const uid = String(userId).trim();
+  if (typeof paymentsMod.ensurePlayerWelcomeBonus === 'function') {
+    try { await paymentsMod.ensurePlayerWelcomeBonus(uid); return; } catch (_) {}
+  }
+  if (!process.env.DATABASE_URL) return;
+  const { Pool } = require('pg');
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      'INSERT INTO wallets (user_id, balance) VALUES ($1, $2) ON CONFLICT (user_id) DO NOTHING',
+      [uid, 20]
+    );
+    await client.query(
+      `INSERT INTO transactions (user_id, type, amount, status, reference, created_at)
+       VALUES ($1, 'bonus', 20, 'completed', $2, NOW())
+       ON CONFLICT DO NOTHING`,
+      [uid, 'WELCOME_' + uid]
+    );
+    await client.query('COMMIT');
+  } catch (_) {
+    await client.query('ROLLBACK').catch(() => {});
+  } finally {
+    client.release();
+    await pool.end().catch(() => {});
+  }
+}
+
+async function sendTelegramMessage(chatId, text, replyMarkup) {
+  if (!BOT_TOKEN) return;
+  await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      parse_mode: 'HTML',
+      reply_markup: replyMarkup || undefined,
+    }),
+  }).catch(() => {});
+}
+
+app.post('/webhook', express.json(), async (req, res) => {
+  try {
+    const update = req.body || {};
+    const msg = update.message;
+    if (msg && msg.chat && typeof msg.text === 'string') {
+      const chatId = msg.chat.id;
+      const text = msg.text.trim();
+      if (text.startsWith('/start')) {
+        const parts = text.split(/\s+/);
+        const startParam = parts[1] || '';
+        const refParam = startParam ? `?startapp=${encodeURIComponent(startParam)}` : '';
+        const channelClean = REQUIRED_CHANNEL.replace(/^@/, '');
+        const welcomeText =
+          '🌊 <b>አባይና ጣና ቢንጎ</b>\n\n' +
+          'ለመጫወት መጀመሪያ ቻናላችንን ይቀላቀሉ፣ ከዚያ <b>Play Bingo</b> በመጫን Verify ያድርጉና የ<b>20 ብር</b> መግቢያ ቦነስ ያግኙ።';
+        await sendTelegramMessage(chatId, welcomeText, {
+          inline_keyboard: [
+            [{ text: '🎮 Play Bingo', web_app: { url: APP_URL + refParam } }],
+            [{ text: '📢 ቻናሉን ይቀላቀሉ (@' + channelClean + ')', url: 'https://t.me/' + channelClean }],
+          ],
+        });
+      }
+    }
+    res.sendStatus(200);
+  } catch (_) {
+    res.sendStatus(200);
+  }
+});
+
+app.post('/api/auth/verify-channel', optionalTelegramAuth, express.json(), async (req, res) => {
+  try {
+    const tgUser = req.tgUser || (req.body && req.body.user) || null;
+    const uid = tgUser && tgUser.id ? String(tgUser.id) : '';
+    if (!uid) {
+      return res.status(401).json({ ok: false, error: 'Missing Telegram user' });
+    }
+    if (!BOT_TOKEN) {
+      return res.status(500).json({ ok: false, error: 'BOT_TOKEN not configured' });
+    }
+    const chatId = REQUIRED_CHANNEL.startsWith('@') || REQUIRED_CHANNEL.startsWith('-')
+      ? REQUIRED_CHANNEL
+      : '@' + REQUIRED_CHANNEL;
+    const tgRes = await fetch(
+      `https://api.telegram.org/bot${BOT_TOKEN}/getChatMember?chat_id=${encodeURIComponent(chatId)}&user_id=${uid}`
+    );
+    const tgData = await tgRes.json();
+    const status = tgData && tgData.result ? tgData.result.status : '';
+    const joined = ['member', 'administrator', 'creator'].includes(status);
+    if (!joined) {
+      return res.status(403).json({ ok: false, joined: false, status, channel: chatId });
+    }
+    await grantWelcomeBonusIfNeeded(uid);
+    return res.json({
+      ok: true,
+      joined: true,
+      channel: chatId,
+      user: {
+        id: uid,
+        username: tgUser.username ? '@' + tgUser.username : 'id:' + uid,
+        fullName: [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ') || 'Player',
+      },
+    });
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
 server.listen(PORT, () => {
   console.log(`አባይና ጣና ቢንጎ ሰርቨር በ http://localhost:${PORT} ላይ ጀምሯል`);
 });
