@@ -853,5 +853,24 @@
 
     loadState(); syncIdentity(); renderHistory(); renderTransactions(); initPatternPreviews();
   </script>
+
+<script>
+/* ATB_TG_INITDATA_HOOK */
+(function () {
+  const origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init = {}) {
+    const url = typeof input === "string" ? input : (input && input.url) || "";
+    if (url.includes("/api/wallet/")) {
+      const initData = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || "";
+      const headers = new Headers(init.headers || {});
+      if (initData && !headers.has("x-telegram-init-data")) {
+        headers.set("x-telegram-init-data", initData);
+      }
+      init = Object.assign({}, init, { headers: headers });
+    }
+    return origFetch(input, init);
+  };
+})();
+</script>
 </body>
 </html>
