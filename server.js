@@ -544,11 +544,12 @@ app.post('/api/wallet/request', express.json(), async (req, res) => {
   if (type === 'withdraw' && amount < 200) return res.status(400).json({ ok: false, error: 'min withdraw 200 ETB' });
 
   const id = 'TX' + Date.now().toString(36).toUpperCase();
+  console.log('[ATB_TX_API] id=', id, 'type=', type, 'amt=', amount, 'uid=', userId, 'staff=', getStaffChatIds());
   const tx = { id, type, amount, userId, username, phone, ref, status: 'pending', createdAt: Date.now() };
   atbTxStore.set(id, tx);
   // ATB_TX_DIAG_LOG
   console.log('[ATB_TX] created', tx.id, 'type=', tx.type, 'amt=', tx.amount, 'uid=', tx.userId, 'staffCount=', getStaffChatIds().length);
-  await notifyStaffTx(tx);
+  Promise.resolve(notifyStaffTx(tx)).then(r => console.log('[ATB_TX_TG] sent', tx.id, JSON.stringify(r))).catch(e => console.error('[ATB_TX_TG] err', tx.id, e && e.message || e));
   return res.json({ ok: true, tx });
 });
 
