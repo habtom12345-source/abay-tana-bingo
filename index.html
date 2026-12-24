@@ -1317,5 +1317,78 @@
 })();
 </script>
 
+
+<script id="atb-leave-rules-policy">
+(function() {
+  const RULE_TEXT_AM = [
+    '1. ካርድ ተመርጦ ጨዋታው ከተጀመረ በኋላ Leave ቢጫኑ የመደቡት ብር አይመለስም (No Refund)።',
+    '2. የመደቡት ብር በዙሩ ገንዳ ውስጥ ይቆያል፤ ካርቴላዎም በጨዋታው ይቀጥላል።',
+    '3. ከክፍሉ ቢወጡም ካርቴላዎ ካሸነፈ አሸናፊው እርስዎ እንደሆኑ ተገልጾ ሽልማቱ በቀጥታ በባላንስዎ ላይ ይጨመራል።',
+    '4. በአንድ ዙር ከአንድ በላይ አሸናፊ ካለ ሽልማቱ በእኩል ይከፋፈላል።',
+    '5. የመግቢያ ቦነስ 20 ብር (አንድ ጊዜ ብቻ)፣ ዝቅተኛ ገቢ 20 ብር፣ ዝቅተኛ ወጪ 200 ብር ነው።'
+  ].join('\n');
+
+  function injectRulesIntoModal() {
+    const bodyText = document.body ? document.body.innerText : '';
+    if ((bodyText.includes('Rules') || bodyText.includes('ህግ')) && !document.getElementById('atb-leave-rule-box')) {
+      const target = Array.from(document.querySelectorAll('div, section')).find(function(el) {
+        return el.children.length <= 4 && /rules|ህግ/i.test(el.textContent || '') && (el.offsetHeight > 120);
+      });
+      if (target) {
+        const box = document.createElement('div');
+        box.id = 'atb-leave-rule-box';
+        box.style.cssText = 'margin-top:12px;padding:12px;border-radius:10px;background:rgba(0,0,0,0.28);border:1px solid rgba(255,209,102,0.45);color:#fff;font-size:13px;line-height:1.6;white-space:pre-line;';
+        box.textContent = '📜 የLeave እና የአሸናፊነት ህግ:\n' + RULE_TEXT_AM;
+        target.appendChild(box);
+      }
+    }
+  }
+
+  function bindLeaveGuard() {
+    document.querySelectorAll('button').forEach(function(btn) {
+      const label = (btn.textContent || '').trim().toLowerCase();
+      if (label === 'leave' && !btn.dataset.atbLeaveGuarded) {
+        btn.dataset.atbLeaveGuarded = '1';
+        btn.addEventListener('click', function(ev) {
+          const ok = confirm(
+            'ጨዋታው ከተጀመረ በኋላ Leave ቢሉ የመደቡት ብር አይመለስም (No Refund)።\n' +
+            'ካርቴላዎ ግን በጨዋታው ይቀጥላል፤ ቢያሸንፉ ሽልማቱ በባላንስዎ ላይ ይጨመራል።\n' +
+            'ከክፍሉ መውጣት ይፈልጋሉ?'
+          );
+          if (!ok) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            return;
+          }
+          try {
+            const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+            const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+            const uid = u && u.id ? String(u.id) : 'guest';
+            sessionStorage.setItem('atb_left_round_' + uid, '1');
+          } catch (_) {}
+        }, true);
+      }
+    });
+  }
+
+  // Expose helper for winner announcement when a player left the room view
+  window.atbAnnounceAbsentWinner = function(winnerName, amount, isSplit) {
+    const splitNote = isSplit ? ' (በእኩል ክፍፍል)' : '';
+    const msg = '🏆 አሸናፊው ' + winnerName + ' ነው! ከክፍሉ ቢወጡም ካርቴላዎ በማሸነፉ ' + amount + ' ብር' + splitNote + ' በባላንስዎ ላይ ተጨምሯል።';
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg && tg.showPopup) {
+      tg.showPopup({ title: 'የቢንጎ አሸናፊ!', message: msg, buttons: [{ type: 'ok' }] });
+    } else {
+      alert(msg);
+    }
+  };
+
+  setInterval(function() {
+    bindLeaveGuard();
+    injectRulesIntoModal();
+  }, 1200);
+})();
+</script>
+
 </body>
 </html>

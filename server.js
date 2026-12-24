@@ -475,6 +475,20 @@ app.post('/api/user/phone', express.json(), (req, res) => {
   return res.json({ ok: true, user_id: uid, phone, phone_verified: Boolean(phone) });
 });
 
+
+// ATB_NO_REFUND_ACTIVE_CARTELA: Leaving after game start forfeits refund; cartela stays eligible for win & balance credit.
+app.get('/api/game/rules-policy', (req, res) => {
+  res.json({
+    ok: true,
+    leaveAfterStartNoRefund: true,
+    leftPlayerStillWins: true,
+    equalSplitOnMultipleWinners: true,
+    welcomeBonusETB: 20,
+    minDepositETB: 20,
+    minWithdrawETB: 200
+  });
+});
+
 server.listen(PORT, () => {
   console.log(`አባይና ጣና ቢንጎ ሰርቨር በ http://localhost:${PORT} ላይ ጀምሯል`);
 });
