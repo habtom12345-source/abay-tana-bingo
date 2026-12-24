@@ -1,4 +1,130 @@
 
+// ATB_AUDIT_CMD_HANDLER
+function isAdminAuditSender(chatId) {
+  const id = String(chatId || '').trim();
+  if (!id) return false;
+  const adminOnly = String(process.env.ADMIN_CHAT_ID || '').trim();
+  if (adminOnly) return id === adminOnly;
+  const staff = typeof getStaffChatIds === 'function' ? getStaffChatIds() : [];
+  return staff.includes(id);
+}
+
+function buildAuditSummaryText(targetUid) {
+  const uid = String(targetUid || '').trim();
+  const refCounts = new Map();
+  const byPlayer = new Map();
+
+  const ensurePlayer = (u, phone = '', username = '') => {
+    const k = String(u || phone || 'unknown');
+    if (!byPlayer.has(k)) {
+      byPlayer.set(k, {
+        userId: String(u || ''),
+        phone: String(phone || ''),
+        username: String(username || ''),
+        depositsApproved: 0,
+        withdrawalsApproved: 0,
+        withdrawalsPending: 0,
+        withdrawalsRejected: 0,
+        gamesPlayed: 0,
+        gameStake: 0,
+        gamePayout: 0,
+        flags: [],
+        txs: []
+      });
+    }
+    return byPlayer.get(k);
+  };
+
+  if (typeof atbTxStore !== 'undefined' && atbTxStore && typeof atbTxStore.values === 'function') {
+    for (const tx of atbTxStore.values()) {
+      const p = ensurePlayer(tx.userId, tx.phone, tx.username);
+      p.txs.push(tx);
+      const amt = Number(tx.amount || 0);
+      const refKey = String(tx.ref || '').trim().toUpperCase().replace(/\s+/g, '');
+      if (tx.type === 'withdraw') {
+        if (tx.status === 'approved') p.withdrawalsApproved += amt;
+        else if (tx.status === 'rejected') p.withdrawalsRejected += amt;
+        else p.withdrawalsPending += amt;
+      } else if (tx.status === 'approved') {
+        p.depositsApproved += amt;
+        if (refKey) {
+          const c = (refCounts.get(refKey) || 0) + 1;
+          refCounts.set(refKey, c);
+          if (c > 1) p.flags.push('DUP_REF:' + refKey);
+        }
+      }
+    }
+  }
+
+  if (typeof atbGameHistoryStore !== 'undefined' && atbGameHistoryStore && typeof atbGameHistoryStore.entries === 'function') {
+    for (const [u, list] of atbGameHistoryStore.entries()) {
+      const p = ensurePlayer(u);
+      const arr = Array.isArray(list) ? list : [];
+      p.gamesPlayed = arr.length;
+      for (const g of arr) {
+        p.gameStake += Number(g.stake || 0);
+        p.gamePayout += Number(g.payout || 0);
+      }
+    }
+  }
+
+  if (!uid || uid.toLowerCase() === 'all') {
+    const flagged = [];
+    for (const p of byPlayer.values()) {
+      if (typeof atbRefundedTxIds !== 'undefined' && p.withdrawalsRejected > 0) {
+        const refCount = p.txs.filter(t => t.type === 'withdraw' && t.status === 'rejected' && atbRefundedTxIds.has(t.id)).length;
+        if (refCount === 0) p.flags.push('CHECK_REFUND');
+      }
+      if (p.flags.length) flagged.push(p.userId + ' (' + p.flags.join(',') + ')');
+    }
+    return flagged.length
+      ? '⚠️ Flagged players:\n' + flagged.join('\n')
+      : '✅ ምንም የስህተት ማንቂያ አልተገኘም።';
+  }
+
+  const p = byPlayer.get(uid) || ensurePlayer(uid);
+  const delta = Number((typeof atbBalanceDelta !== 'undefined' && atbBalanceDelta.get(uid)) || 0);
+  const expectedNet = Number((p.depositsApproved - p.withdrawalsApproved - p.gameStake + p.gamePayout).toFixed(2));
+  if (typeof atbRefundedTxIds !== 'undefined' && p.withdrawalsRejected > 0) {
+    const refCount = p.txs.filter(t => t.type === 'withdraw' && t.status === 'rejected' && atbRefundedTxIds.has(t.id)).length;
+    if (refCount === 0) p.flags.push('CHECK_REFUND');
+  }
+
+  return [
+    '🔎 Audit #' + uid,
+    '• ጸድቆ የገባ: ' + p.depositsApproved + ' ብር',
+    '• ጸድቆ የወጣ: ' + p.withdrawalsApproved + ' ብር',
+    '• Pending ወጪ: ' + p.withdrawalsPending + ' ብር',
+    '• Rejected ወጪ: ' + p.withdrawalsRejected + ' ብር',
+    '• ጨዋታዎች: ' + p.gamesPlayed + ' (Stake ' + p.gameStake + ' / Payout ' + p.gamePayout + ')',
+    '• Delta (RAM): ' + delta + ' | Expected Net: ' + expectedNet,
+    '• Flags: ' + (p.flags.length ? p.flags.join(', ') : 'None')
+  ].join('\n');
+}
+
+async function handleAuditTelegramUpdate(update) {
+  const msg = update && (update.message || update.edited_message);
+  if (!msg || !msg.text) return false;
+  const text = String(msg.text).trim();
+  const match = text.match(/^\/audit(?:@\w+)?(?:\s+(.+))?$/i);
+  if (!match) return false;
+
+  const chatId = msg.chat && msg.chat.id;
+  if (!isAdminAuditSender(chatId)) {
+    return true;
+  }
+
+  const arg = (match[1] || '').trim();
+  if (!arg) {
+    await tgApi('sendMessage', { chat_id: chatId, text: 'አጠቃቀም: /audit 5155453043 ወይም /audit all' });
+    return true;
+  }
+  const report = buildAuditSummaryText(arg);
+  await tgApi('sendMessage', { chat_id: chatId, text: report });
+  return true;
+}
+
+
 // ATB_SAFE_STAFF_HELPERS
 const atbTxStore = new Map();
 
@@ -689,6 +815,172 @@ app.get('/api/wallet/history', (req, res) => {
   }
   list.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
   return res.json({ ok: true, items: list.slice(0, 40) });
+});
+
+
+// ATB_PLAYER_FULL_HISTORY
+const atbGameHistoryStore = new Map();
+function recordPlayerGameHistory(userId, entry) {
+  const uid = String(userId || '').trim();
+  if (!uid || !entry) return;
+  const list = atbGameHistoryStore.get(uid) || [];
+  list.unshift({
+    id: entry.id || ('GM' + Date.now().toString(36).toUpperCase()),
+    roomId: entry.roomId || entry.roundId || '',
+    stake: Number(entry.stake || 0),
+    cardsCount: Number(entry.cardsCount || 0),
+    result: entry.result || 'played',
+    payout: Number(entry.payout || 0),
+    playedAt: entry.playedAt || Date.now()
+  });
+  atbGameHistoryStore.set(uid, list.slice(0, 100));
+}
+
+app.post('/api/player/game-history', (req, res) => {
+  const b = req.body || {};
+  const uid = String(b.user_id || b.userId || '').trim();
+  if (!uid) return res.status(400).json({ ok: false, error: 'missing user_id' });
+  recordPlayerGameHistory(uid, b);
+  return res.json({ ok: true });
+});
+
+app.get('/api/player/full-history', (req, res) => {
+  const uid = String(req.query.user_id || '').trim();
+  const phone = String(req.query.phone || '').trim();
+  const txList = [];
+  if (typeof atbTxStore !== 'undefined' && atbTxStore && typeof atbTxStore.values === 'function') {
+    for (const tx of atbTxStore.values()) {
+      const matchUid = uid && String(tx.userId || '') === uid;
+      const matchPhone = phone && String(tx.phone || '') === phone;
+      if ((!uid && !phone) || matchUid || matchPhone) txList.push(tx);
+    }
+  }
+  txList.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+  const deposits = txList.filter(t => t.type !== 'withdraw');
+  const withdrawals = txList.filter(t => t.type === 'withdraw');
+  const games = uid ? (atbGameHistoryStore.get(uid) || []) : [];
+
+  const totalApprovedDeposit = deposits
+    .filter(t => t.status === 'approved')
+    .reduce((s, t) => s + Number(t.amount || 0), 0);
+  const totalApprovedWithdraw = withdrawals
+    .filter(t => t.status === 'approved')
+    .reduce((s, t) => s + Number(t.amount || 0), 0);
+  const totalGamePayout = games.reduce((s, g) => s + Number(g.payout || 0), 0);
+
+  return res.json({
+    ok: true,
+    user_id: uid,
+    summary: {
+      depositsCount: deposits.length,
+      withdrawalsCount: withdrawals.length,
+      gamesCount: games.length,
+      totalApprovedDeposit: Number(totalApprovedDeposit.toFixed(2)),
+      totalApprovedWithdraw: Number(totalApprovedWithdraw.toFixed(2)),
+      totalGamePayout: Number(totalGamePayout.toFixed(2))
+    },
+    deposits: deposits.slice(0, 50),
+    withdrawals: withdrawals.slice(0, 50),
+    games: games.slice(0, 50)
+  });
+});
+
+
+// ATB_ADMIN_AUDIT_ENDPOINT
+app.get('/api/admin/audit', (req, res) => {
+  const key = String(req.headers['x-admin-key'] || req.query.admin_key || '').trim();
+  const expected = String(process.env.ADMIN_KEY || '').trim();
+  if (!expected || key !== expected) {
+    return res.status(401).json({ ok: false, error: 'unauthorized' });
+  }
+
+  const filterUid = String(req.query.user_id || '').trim();
+  const filterPhone = String(req.query.phone || '').trim();
+  const refCounts = new Map();
+  const byPlayer = new Map();
+
+  const ensurePlayer = (uid, phone = '', username = '') => {
+    const k = String(uid || phone || 'unknown');
+    if (!byPlayer.has(k)) {
+      byPlayer.set(k, {
+        userId: String(uid || ''),
+        phone: String(phone || ''),
+        username: String(username || ''),
+        depositsApproved: 0,
+        withdrawalsApproved: 0,
+        withdrawalsPending: 0,
+        withdrawalsRejected: 0,
+        gamesPlayed: 0,
+        gameStake: 0,
+        gamePayout: 0,
+        deltaInMemory: Number((typeof atbBalanceDelta !== 'undefined' && atbBalanceDelta.get(String(uid)) ) || 0),
+        flags: [],
+        txs: [],
+        games: []
+      });
+    }
+    const p = byPlayer.get(k);
+    if (phone && !p.phone) p.phone = String(phone);
+    if (username && !p.username) p.username = String(username);
+    return p;
+  };
+
+  if (typeof atbTxStore !== 'undefined' && atbTxStore && typeof atbTxStore.values === 'function') {
+    for (const tx of atbTxStore.values()) {
+      const p = ensurePlayer(tx.userId, tx.phone, tx.username);
+      p.txs.push(tx);
+      const amt = Number(tx.amount || 0);
+      const refKey = String(tx.ref || '').trim().toUpperCase().replace(/\s+/g, '');
+
+      if (tx.type === 'withdraw') {
+        if (tx.status === 'approved') p.withdrawalsApproved += amt;
+        else if (tx.status === 'rejected') p.withdrawalsRejected += amt;
+        else p.withdrawalsPending += amt;
+      } else {
+        if (tx.status === 'approved') {
+          p.depositsApproved += amt;
+          if (refKey) {
+            const c = (refCounts.get(refKey) || 0) + 1;
+            refCounts.set(refKey, c);
+            if (c > 1) p.flags.push('DUPLICATE_APPROVED_REF:' + refKey);
+          }
+        }
+      }
+    }
+  }
+
+  if (typeof atbGameHistoryStore !== 'undefined' && atbGameHistoryStore && typeof atbGameHistoryStore.entries === 'function') {
+    for (const [uid, list] of atbGameHistoryStore.entries()) {
+      const p = ensurePlayer(uid);
+      p.games = Array.isArray(list) ? list : [];
+      p.gamesPlayed = p.games.length;
+      for (const g of p.games) {
+        p.gameStake += Number(g.stake || 0);
+        p.gamePayout += Number(g.payout || 0);
+      }
+    }
+  }
+
+  const players = [];
+  for (const p of byPlayer.values()) {
+    const expectedNet = Number((p.depositsApproved - p.withdrawalsApproved - p.gameStake + p.gamePayout).toFixed(2));
+    p.expectedNet = expectedNet;
+    if (typeof atbRefundedTxIds !== 'undefined' && atbRefundedTxIds && p.withdrawalsRejected > 0) {
+      const refundedCount = p.txs.filter(t => t.type === 'withdraw' && t.status === 'rejected' && atbRefundedTxIds.has(t.id)).length;
+      if (refundedCount === 0) p.flags.push('REJECTED_WITHDRAW_CHECK_REFUND');
+    }
+    const matchUid = !filterUid || p.userId === filterUid;
+    const matchPhone = !filterPhone || p.phone === filterPhone;
+    if (matchUid && matchPhone) players.push(p);
+  }
+
+  return res.json({
+    ok: true,
+    checkedAt: new Date().toISOString(),
+    flaggedPlayers: players.filter(p => p.flags.length > 0).length,
+    players
+  });
 });
 
 server.listen(PORT, () => {
