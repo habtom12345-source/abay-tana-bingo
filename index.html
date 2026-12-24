@@ -613,10 +613,31 @@
         document.getElementById("wallet-status").textContent = `ዝቅተኛ ገቢ ${MIN_DEPOSIT_BIRR} ብር ነው። ትክክለኛ Ref እና መጠን ያስገቡ።`;
         return;
       }
-      balance = Number((balance + val).toFixed(2)); syncIdentity();
-      addTransaction(`Deposit • Telebirr (${phone}) • ${tx}`, `+${formatBirr(val)}`, true);
-      document.getElementById("deposit-tx-id").value = ""; document.getElementById("deposit-amount").value = "";
-      document.getElementById("wallet-status").textContent = `✔ +${formatBirr(val)} ብር ገቢ ተመዝግቧል።`;
+      const tgU = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user) || {};
+      const uid = String(tgU.id || playerPhone || playerUsername || 'player');
+      document.getElementById("wallet-status").textContent = "⏳ የገቢ ጥያቄ ወደ ስታፍ/አድሚን እየተላከ ነው...";
+      fetch("/api/wallet/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "deposit",
+          amount: val,
+          user_id: uid,
+          username: tgU.username ? "@" + tgU.username : playerUsername,
+          phone: phone,
+          ref: tx
+        })
+      }).then(r => r.json()).then(d => {
+        if (d && d.ok && d.tx) {
+          document.getElementById("deposit-tx-id").value = "";
+          document.getElementById("deposit-amount").value = "";
+          document.getElementById("wallet-status").textContent = "⏳ ጥያቄ #" + d.tx.id + " (" + formatBirr(val) + " ብር) ለማጽደቅ ተልኳል።";
+        } else {
+          document.getElementById("wallet-status").textContent = "⚠️ ጥያቄውን መላክ አልተቻለም።";
+        }
+      }).catch(() => {
+        document.getElementById("wallet-status").textContent = "⚠️ የኔትወርክ ችግር አጋጥሟል።";
+      });
     }
     function processWithdraw() {
       const phone = document.getElementById("withdraw-phone").value.trim() || playerPhone;
@@ -626,10 +647,28 @@
         return;
       }
       if (val > balance) { document.getElementById("wallet-status").textContent = "በቂ ባላንስ የለም።"; return; }
-      balance = Number((balance - val).toFixed(2)); syncIdentity();
-      addTransaction(`Withdraw • Telebirr (${phone})`, `-${formatBirr(val)}`, false);
-      document.getElementById("withdraw-amount").value = "";
-      document.getElementById("wallet-status").textContent = `✔ ${formatBirr(val)} ብር ወጪ ተደርጓል።`;
+      const tgU = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user) || {};
+      const uid = String(tgU.id || playerPhone || playerUsername || 'player');
+      document.getElementById("wallet-status").textContent = "⏳ የወጪ ጥያቄ ወደ ስታፍ/አድሚን እየተላከ ነው...";
+      fetch("/api/wallet/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "withdraw",
+          amount: val,
+          user_id: uid,
+          username: tgU.username ? "@" + tgU.username : playerUsername,
+          phone: playerPhone || ""
+        })
+      }).then(r => r.json()).then(d => {
+        if (d && d.ok && d.tx) {
+          document.getElementById("wallet-status").textContent = "⏳ የወጪ ጥያቄ #" + d.tx.id + " (" + formatBirr(val) + " ብር) ለማጽደቅ ተልኳል።";
+        } else {
+          document.getElementById("wallet-status").textContent = "⚠️ የወጪ ጥያቄውን መላክ አልተቻለም።";
+        }
+      }).catch(() => {
+        document.getElementById("wallet-status").textContent = "⚠️ የኔትወርክ ችግር አጋጥሟል።";
+      });
     }
 
     function setHistoryFilter(mode) {
