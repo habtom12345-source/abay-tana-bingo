@@ -1,5 +1,7 @@
 
 // ATB_SAFE_STAFF_HELPERS
+const atbTxStore = new Map();
+
 function getStaffChatIds() {
   const raw = process.env.STAFF_CHAT_IDS || process.env.ADMIN_CHAT_ID || '';
   return String(raw).split(',').map(s => s.trim()).filter(Boolean);
