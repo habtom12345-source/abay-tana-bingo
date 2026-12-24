@@ -2064,5 +2064,45 @@
 })();
 </script>
 
+
+<script id="atb-approved-delta-sync">
+(function() {
+  const APPLIED_KEY = 'atb_applied_delta_v1';
+  function getApplied() {
+    try { return Number(localStorage.getItem(APPLIED_KEY) || 0); } catch (_) { return 0; }
+  }
+  function setApplied(v) {
+    try { localStorage.setItem(APPLIED_KEY, String(v)); } catch (_) {}
+  }
+  function getUid() {
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+    return u && u.id ? String(u.id) : '';
+  }
+  function syncDelta() {
+    const uid = getUid();
+    if (!uid) return;
+    fetch('/api/wallet/balance?user_id=' + encodeURIComponent(uid))
+      .then(r => r.json())
+      .then(d => {
+        if (!d || !d.ok) return;
+        const targetDelta = Number(d.delta || 0);
+        const applied = getApplied();
+        const diff = Number((targetDelta - applied).toFixed(2));
+        if (diff !== 0 && typeof balance === 'number') {
+          balance = Number((balance + diff).toFixed(2));
+          setApplied(targetDelta);
+          if (typeof syncIdentity === 'function') syncIdentity();
+          if (typeof saveState === 'function') saveState();
+        }
+      })
+      .catch(() => {});
+  }
+  setInterval(syncDelta, 6000);
+  document.addEventListener('visibilitychange', function() { if (!document.hidden) syncDelta(); });
+  setTimeout(syncDelta, 1500);
+})();
+</script>
+
 </body>
 </html>

@@ -2,6 +2,26 @@
 // ATB_SAFE_STAFF_HELPERS
 const atbTxStore = new Map();
 
+// ATB_REF_AND_BAL_SYNC
+const atbApprovedRefs = new Set();
+const atbBalanceDelta = new Map();
+function normRef(r) {
+  return String(r || '').trim().toUpperCase().replace(/\s+/g, '');
+}
+function adjustPlayerBalance(userId, delta) {
+  const uid = String(userId || '').trim();
+  if (!uid) return;
+  const prev = Number(atbBalanceDelta.get(uid) || 0);
+  const next = Number((prev + Number(delta || 0)).toFixed(2));
+  atbBalanceDelta.set(uid, next);
+  try {
+    if (typeof io !== 'undefined' && io && typeof io.emit === 'function') {
+      io.emit('balance_update', { userId: uid, delta: Number(delta || 0), balanceDelta: next });
+    }
+  } catch (_) {}
+}
+
+
 function getStaffChatIds() {
   const raw = process.env.STAFF_CHAT_IDS || process.env.ADMIN_CHAT_ID || '';
   return String(raw).split(',').map(s => s.trim()).filter(Boolean);
@@ -426,7 +446,17 @@ app.post('/webhook', express.json(), async (req, res) => {
           return res.sendStatus(200);
         }
 
+        const refKey = normRef(tx.ref);
+        if (action === 'tx_approve' && refKey && atbApprovedRefs.has(refKey)) {
+          await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: '⛔ ይህ Ref (' + refKey + ') ቀድሞ ጸድቋል', show_alert: true });
+          return res.sendStatus(200);
+        }
         tx.status = action === 'tx_approve' ? 'approved' : 'rejected';
+        if (tx.status === 'approved') {
+          if (refKey) atbApprovedRefs.add(refKey);
+          const sign = tx.type === 'withdraw' ? -1 : 1;
+          adjustPlayerBalance(tx.userId, sign * Number(tx.amount || 0));
+        }
         tx.decidedBy = actorId;
         tx.decidedAt = Date.now();
         atbTxStore.set(txId, tx);
@@ -605,6 +635,13 @@ app.get('/api/wallet/tx', (req, res) => {
   const id = String(req.query.id || '').trim();
   if (!id || !atbTxStore.has(id)) return res.status(404).json({ ok: false, error: 'not found' });
   return res.json({ ok: true, tx: atbTxStore.get(id) });
+});
+
+
+app.get('/api/wallet/balance', (req, res) => {
+  const uid = String(req.query.user_id || '').trim();
+  const delta = Number(atbBalanceDelta.get(uid) || 0);
+  return res.json({ ok: true, user_id: uid, delta });
 });
 
 server.listen(PORT, () => {
