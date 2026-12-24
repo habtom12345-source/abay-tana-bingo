@@ -545,6 +545,8 @@ app.post('/api/wallet/request', express.json(), async (req, res) => {
   const id = 'TX' + Date.now().toString(36).toUpperCase();
   const tx = { id, type, amount, userId, username, phone, ref, status: 'pending', createdAt: Date.now() };
   atbTxStore.set(id, tx);
+  // ATB_TX_DIAG_LOG
+  console.log('[ATB_TX] created', tx.id, 'type=', tx.type, 'amt=', tx.amount, 'uid=', tx.userId, 'staffCount=', getStaffChatIds().length);
   await notifyStaffTx(tx);
   return res.json({ ok: true, tx });
 });
