@@ -2003,5 +2003,27 @@
 })();
 </script>
 
+
+<script id="atb-manual-approval-only">
+(function() {
+  if (window.__atbManualApprovalBound) return;
+  window.__atbManualApprovalBound = true;
+
+  const origFetch = window.fetch;
+  if (typeof origFetch === 'function') {
+    window.fetch = function(input, init) {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (/deposit|credit|topup/i.test(url) && !/wallet/request/i.test(url) && init && init.method && init.method.toUpperCase() === 'POST') {
+        return Promise.resolve(new Response(JSON.stringify({ ok: false, pending: true, error: 'manual_approval_required' }), {
+          status: 202,
+          headers: { 'Content-Type': 'application/json' }
+        }));
+      }
+      return origFetch.apply(this, arguments);
+    };
+  }
+})();
+</script>
+
 </body>
 </html>

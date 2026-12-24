@@ -1,3 +1,4 @@
+const userPhonesMap = new Map();
 const path = require("path");
 const express = require("express");
 const http = require("http");
