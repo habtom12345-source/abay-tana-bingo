@@ -1,3 +1,49 @@
+
+// ATB_SAFE_STAFF_HELPERS
+function getStaffChatIds() {
+  const raw = process.env.STAFF_CHAT_IDS || process.env.ADMIN_CHAT_ID || '';
+  return String(raw).split(',').map(s => s.trim()).filter(Boolean);
+}
+async function tgApi(method, payload) {
+  const token = process.env.BOT_TOKEN || (typeof BOT_TOKEN !== 'undefined' ? BOT_TOKEN : '');
+  if (!token) return { ok: false, error: 'missing BOT_TOKEN' };
+  const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  return r.json().catch(() => ({ ok: false, error: 'invalid_json' }));
+}
+async function notifyStaffTx(tx) {
+  const chats = getStaffChatIds();
+  if (!chats.length) return [{ ok: false, error: 'empty STAFF_CHAT_IDS' }];
+  const kindLabel = tx.type === 'withdraw' ? '⬆️ ወጪ (Withdraw)' : '⬇️ ገቢ (Deposit)';
+  const text = [
+    `${kindLabel} ጥያቄ #${tx.id}`,
+    `👤 ተጫዋች: ${tx.username || 'user'} (ID: ${tx.userId})`,
+    `📱 ስልክ: ${tx.phone || '—'}`,
+    `💰 መጠን: ${tx.amount} ብር`,
+    tx.ref ? `🧾 Ref: ${tx.ref}` : '',
+    `📌 ሁኔታ: ${tx.status}`
+  ].filter(Boolean).join('\n');
+
+  const results = [];
+  for (const chatId of chats) {
+    const res = await tgApi('sendMessage', {
+      chat_id: chatId,
+      text,
+      reply_markup: {
+        inline_keyboard: [[
+          { text: '✅ Approve', callback_data: `tx_approve:${tx.id}` },
+          { text: '❌ Reject', callback_data: `tx_reject:${tx.id}` }
+        ]]
+      }
+    });
+    results.push({ chatId, res });
+  }
+  return results;
+}
+
 const userPhonesMap = new Map();
 const path = require("path");
 const express = require("express");
