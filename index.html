@@ -1390,5 +1390,93 @@
 })();
 </script>
 
+
+<script id="atb-copy-feedback">
+(function() {
+  const RECEIVER_PHONE = '0987851667';
+
+  function copyText(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(text).catch(function() {
+        return fallbackCopy(text);
+      });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  function fallbackCopy(text) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function showToast(msg) {
+    let toast = document.getElementById('atb-copy-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'atb-copy-toast';
+      toast.style.cssText = 'position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:999999;background:#0f766e;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,0.35);pointer-events:none;transition:opacity 0.2s ease;';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.style.opacity = '1';
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function() {
+      toast.style.opacity = '0';
+    }, 2500);
+  }
+
+  function bindCopyButtons() {
+    document.querySelectorAll('button').forEach(function(btn) {
+      const txt = (btn.textContent || '').trim().toLowerCase();
+      if ((txt === 'copy' || txt.includes('copy')) && !btn.dataset.atbCopyBound) {
+        btn.dataset.atbCopyBound = '1';
+        const origHtml = btn.innerHTML;
+        const origBg = btn.style.background;
+
+        btn.addEventListener('click', function(ev) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+
+          const container = btn.closest('div, section') || document.body;
+          const match = (container.innerText || '').match(/09\d{8}/);
+          const targetPhone = match ? match[0] : RECEIVER_PHONE;
+
+          copyText(targetPhone).then(function() {
+            btn.innerHTML = '✅ ኮፒ ተደርጓል!';
+            btn.style.background = '#16a34a';
+            showToast('✅ ' + targetPhone + ' ኮፒ ተደርጓል');
+
+            const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+            if (tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred) {
+              try { tg.HapticFeedback.notificationOccurred('success'); } catch (_) {}
+            }
+
+            clearTimeout(btn._resetTimer);
+            btn._resetTimer = setTimeout(function() {
+              btn.innerHTML = origHtml;
+              btn.style.background = origBg;
+            }, 2500);
+          });
+        }, true);
+      }
+    });
+  }
+
+  setInterval(bindCopyButtons, 1000);
+})();
+</script>
+
 </body>
 </html>
