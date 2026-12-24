@@ -6,6 +6,7 @@ const atbTxStore = new Map();
 const atbApprovedRefs = new Set();
 const atbUsedRefs = new Set();
 const atbBalanceDelta = new Map();
+const atbRefundedTxIds = new Set();
 function normRef(r) {
   return String(r || '').trim().toUpperCase().replace(/\s+/g, '');
 }
@@ -468,7 +469,8 @@ app.post('/webhook', express.json(), async (req, res) => {
             });
           }
         } else {
-          if (tx.type === 'withdraw' && prevStatus === 'pending') {
+          if (tx.type === 'withdraw' && prevStatus !== 'rejected' && !atbRefundedTxIds.has(tx.id)) {
+            atbRefundedTxIds.add(tx.id);
             adjustPlayerBalance(tx.userId, Number(tx.amount || 0));
           }
           if (tx.userId && /^\d+$/.test(String(tx.userId))) {
