@@ -1827,8 +1827,13 @@
 </script>
 
 
+
+
+
 <script id="atb-pending-deposit-only">
 (function() {
+  let selectedQuickAmount = 0;
+
   function getTgUser() {
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     let u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
@@ -1838,38 +1843,61 @@
     return u;
   }
 
-  function showPendingBanner(msg) {
+  function showPendingBanner(msg, isErr) {
     let el = document.getElementById('atb-pending-tx-banner');
     if (!el) {
       el = document.createElement('div');
       el.id = 'atb-pending-tx-banner';
-      el.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:999999;max-width:92%;background:#92400e;color:#fef3c7;border:1.5px solid #fbbf24;padding:12px 16px;border-radius:12px;font-size:13px;font-weight:800;box-shadow:0 10px 28px rgba(0,0,0,0.45);';
+      el.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:999999;max-width:94%;padding:12px 16px;border-radius:12px;font-size:13px;font-weight:800;box-shadow:0 10px 28px rgba(0,0,0,0.45);';
       document.body.appendChild(el);
     }
+    el.style.background = isErr ? '#7f1d1d' : '#92400e';
+    el.style.color = '#fef3c7';
+    el.style.border = isErr ? '1.5px solid #f87171' : '1.5px solid #fbbf24';
     el.textContent = msg;
     clearTimeout(el._t);
-    el._t = setTimeout(function() { el.remove(); }, 5000);
+    el._t = setTimeout(function() { if (el.parentNode) el.remove(); }, 6000);
   }
 
-  // Intercept direct deposit submit buttons so balance is NOT credited before staff approves
+  // Track +20/+50/+100/+200 taps
+  document.addEventListener('click', function(ev) {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    const t = (btn.textContent || '').trim();
+    const qm = t.match(/^+(20|50|100|200)$/);
+    if (qm) {
+      selectedQuickAmount = Number(qm[1]);
+    }
+  }, true);
+
+  // Intercept "ገቢ አድርግ" and any deposit submit button
   document.addEventListener('click', function(ev) {
     const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
     if (!btn) return;
     const txt = (btn.textContent || '').trim().toLowerCase();
-    const isSubmitDeposit =
-      txt.includes('submit') || txt.includes('confirm') || txt.includes('ላክ') ||
-      txt.includes('አስገባ') || txt.includes('request deposit') || txt.includes('deposit now');
+    const isDepositBtn =
+      txt.includes('ገቢ አድርግ') ||
+      txt.includes('submit') ||
+      txt.includes('confirm') ||
+      txt.includes('request deposit') ||
+      txt.includes('deposit now');
 
-    if (!isSubmitDeposit) return;
+    if (!isDepositBtn) return;
 
-    const walletRoot = btn.closest('[class*="wallet"], [id*="wallet"], body');
-    const inputs = Array.from((walletRoot || document).querySelectorAll('input'));
+    const inputs = Array.from(document.querySelectorAll('input'));
     const phoneInput = inputs.find(i => /09|251|ስልክ|ቴሌብር/i.test((i.placeholder || '') + (i.value || '')));
     const refInput = inputs.find(i => /ft|ref|transaction/i.test((i.placeholder || '') + (i.value || '')));
     const amtInput = inputs.find(i => i.type === 'number' || /20|ብር|amount/i.test((i.placeholder || '')));
 
-    const amount = Number((amtInput && amtInput.value) || 0);
-    if (!amount || amount < 20) return;
+    const rawAmt = Number((amtInput && amtInput.value) || 0);
+    const amount = rawAmt > 0 ? rawAmt : selectedQuickAmount;
+
+    if (!amount || amount < 20) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      showPendingBanner('⚠️ ዝቅተኛ ገቢ 20 ብር ነው። እባክዎ መጠን ያስገቡ።', true);
+      return;
+    }
 
     ev.preventDefault();
     ev.stopImmediatePropagation();
@@ -1890,16 +1918,16 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     })
-      .then(r => r.json())
-      .then(function(d) {
-        if (d && d.ok) {
-          showPendingBanner('⏳ የ' + amount + ' ብር ገቢ ጥያቄ #' + d.tx.id + ' ለስታፍ/አድሚን ተልኳል። እስኪጸድቅ ባላንስ አይጨምርም።');
+      .then(async r => {
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d && d.ok && d.tx) {
+          showPendingBanner('⏳ የ' + amount + ' ብር ገቢ ጥያቄ #' + d.tx.id + ' ለስታፍ/አድሚን ተልኳል። እስኪጸድቅ ባላንስ አይጨምርም።', false);
         } else {
-          showPendingBanner('⚠️ ጥያቄውን መላክ አልተቻለም። እባክዎ እንደገና ይሞክሩ።');
+          showPendingBanner('⚠️ ጥያቄውን መላክ አልተቻለም። (' + (d.error || r.status) + ')', true);
         }
       })
       .catch(function() {
-        showPendingBanner('⚠️ የኔትወርክ ችግር አጋጥሟል።');
+        showPendingBanner('⚠️ የኔትወርክ ችግር አጋጥሟል።', true);
       })
       .finally(function() {
         btn.disabled = false;
