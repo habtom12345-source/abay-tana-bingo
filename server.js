@@ -358,6 +358,45 @@ async function sendTelegramMessage(chatId, text, replyMarkup) {
 app.post('/webhook', express.json(), async (req, res) => {
   try {
     const update = req.body || {};
+    
+    if (update.callback_query && update.callback_query.data) {
+      const cq = update.callback_query;
+      const actorId = String(cq.from && cq.from.id || '');
+      const allowedChats = getStaffChatIds();
+      const isAuthorized = !allowedChats.length || allowedChats.includes(String(cq.message && cq.message.chat && cq.message.chat.id || ''));
+      const [action, txId] = String(cq.data).split(':');
+
+      if ((action === 'tx_approve' || action === 'tx_reject') && txId) {
+        const tx = atbTxStore.get(txId);
+        if (!isAuthorized) {
+          await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: '⛔ ፈቃድ የለዎትም', show_alert: true });
+          return res.sendStatus(200);
+        }
+        if (!tx || tx.status !== 'pending') {
+          await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: 'ℹ️ ይህ ጥያቄ ቀድሞ ተወስኗል', show_alert: true });
+          return res.sendStatus(200);
+        }
+
+        tx.status = action === 'tx_approve' ? 'approved' : 'rejected';
+        tx.decidedBy = actorId;
+        tx.decidedAt = Date.now();
+        atbTxStore.set(txId, tx);
+
+        const statusLabel = tx.status === 'approved' ? '✅ ጸድቋል (Approved)' : '❌ ተቀባይነት አላገኘም (Rejected)';
+        await tgApi('editMessageText', {
+          chat_id: cq.message.chat.id,
+          message_id: cq.message.message_id,
+          text: (cq.message.text || '').replace(/📌 ሁኔታ:.*/, `📌 ሁኔታ: ${statusLabel} (by ${actorId})`)
+        });
+        await tgApi('sendMessage', {
+          chat_id: tx.userId,
+          text: `${statusLabel}\n${tx.type === 'withdraw' ? 'ወጪ' : 'ገቢ'} #${tx.id} — ${tx.amount} ብር`
+        });
+        await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: statusLabel });
+        return res.sendStatus(200);
+      }
+    }
+
     const msg = update.message;
     if (msg && msg.contact && msg.from && String(msg.contact.user_id || msg.from.id) === String(msg.from.id)) {
       const uid = String(msg.from.id);
@@ -487,6 +526,33 @@ app.get('/api/game/rules-policy', (req, res) => {
     minDepositETB: 20,
     minWithdrawETB: 200
   });
+});
+
+
+app.post('/api/wallet/request', express.json(), async (req, res) => {
+  const body = req.body || {};
+  const type = body.type === 'withdraw' ? 'withdraw' : 'deposit';
+  const amount = Number(body.amount || 0);
+  const userId = String(body.user_id || '').trim();
+  const username = String(body.username || '').trim();
+  const phone = String(body.phone || '').trim();
+  const ref = String(body.ref || '').trim();
+
+  if (!userId) return res.status(400).json({ ok: false, error: 'missing user_id' });
+  if (type === 'deposit' && amount < 20) return res.status(400).json({ ok: false, error: 'min deposit 20 ETB' });
+  if (type === 'withdraw' && amount < 200) return res.status(400).json({ ok: false, error: 'min withdraw 200 ETB' });
+
+  const id = 'TX' + Date.now().toString(36).toUpperCase();
+  const tx = { id, type, amount, userId, username, phone, ref, status: 'pending', createdAt: Date.now() };
+  atbTxStore.set(id, tx);
+  await notifyStaffTx(tx);
+  return res.json({ ok: true, tx });
+});
+
+app.get('/api/wallet/tx', (req, res) => {
+  const id = String(req.query.id || '').trim();
+  if (!id || !atbTxStore.has(id)) return res.status(404).json({ ok: false, error: 'not found' });
+  return res.json({ ok: true, tx: atbTxStore.get(id) });
 });
 
 server.listen(PORT, () => {
