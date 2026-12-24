@@ -4,6 +4,7 @@ const atbTxStore = new Map();
 
 // ATB_REF_AND_BAL_SYNC
 const atbApprovedRefs = new Set();
+const atbUsedRefs = new Set();
 const atbBalanceDelta = new Map();
 function normRef(r) {
   return String(r || '').trim().toUpperCase().replace(/\s+/g, '');
@@ -451,7 +452,32 @@ app.post('/webhook', express.json(), async (req, res) => {
           await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: '⛔ ይህ Ref (' + refKey + ') ቀድሞ ጸድቋል', show_alert: true });
           return res.sendStatus(200);
         }
+        // ATB_USER_TX_NOTIFY
+        const prevStatus = tx.status;
         tx.status = action === 'tx_approve' ? 'approved' : 'rejected';
+        const kindAm = tx.type === 'withdraw' ? 'ወጪ (Withdraw)' : 'ገቢ (Deposit)';
+        if (tx.status === 'approved') {
+          if (refKey) { atbApprovedRefs.add(refKey); atbUsedRefs.add(refKey); }
+          if (tx.type !== 'withdraw') {
+            adjustPlayerBalance(tx.userId, Number(tx.amount || 0));
+          }
+          if (tx.userId && /^\d+$/.test(String(tx.userId))) {
+            await tgApi('sendMessage', {
+              chat_id: String(tx.userId),
+              text: '✅ ጸድቋል! የ' + tx.amount + ' ብር ' + kindAm + ' ጥያቄ #' + tx.id + ' ተቀባይነት አግኝቷል።'
+            });
+          }
+        } else {
+          if (tx.type === 'withdraw' && prevStatus === 'pending') {
+            adjustPlayerBalance(tx.userId, Number(tx.amount || 0));
+          }
+          if (tx.userId && /^\d+$/.test(String(tx.userId))) {
+            await tgApi('sendMessage', {
+              chat_id: String(tx.userId),
+              text: '❌ ሪጀክት ተደርጓል! የ' + tx.amount + ' ብር ' + kindAm + ' ጥያቄ #' + tx.id + ' አልተቀበለም።'
+            });
+          }
+        }
         if (tx.status === 'approved') {
           if (refKey) atbApprovedRefs.add(refKey);
           const sign = tx.type === 'withdraw' ? -1 : 1;
@@ -621,6 +647,12 @@ app.post('/api/wallet/request', express.json(), async (req, res) => {
   if (type === 'deposit' && amount < 20) return res.status(400).json({ ok: false, error: 'min deposit 20 ETB' });
   if (type === 'withdraw' && amount < 200) return res.status(400).json({ ok: false, error: 'min withdraw 200 ETB' });
 
+  // ATB_DUP_REF_GUARD
+  const _refNorm = String(ref || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (type !== 'withdraw' && _refNorm && (atbUsedRefs.has(_refNorm) || atbApprovedRefs.has(_refNorm))) {
+    return res.status(409).json({ ok: false, duplicateRef: true, error: 'ያገለገለ ደረሰኝ ተጠቅመዋል' });
+  }
+  if (type !== 'withdraw' && _refNorm) atbUsedRefs.add(_refNorm);
   const id = 'TX' + Date.now().toString(36).toUpperCase();
   console.log('[ATB_TX_API] id=', id, 'type=', type, 'amt=', amount, 'uid=', userId, 'staff=', getStaffChatIds());
   const tx = { id, type, amount, userId, username, phone, ref, status: 'pending', createdAt: Date.now() };
@@ -642,6 +674,19 @@ app.get('/api/wallet/balance', (req, res) => {
   const uid = String(req.query.user_id || '').trim();
   const delta = Number(atbBalanceDelta.get(uid) || 0);
   return res.json({ ok: true, user_id: uid, delta });
+});
+
+
+app.get('/api/wallet/history', (req, res) => {
+  const uid = String(req.query.user_id || '').trim();
+  const list = [];
+  if (typeof atbTxStore !== 'undefined' && atbTxStore && typeof atbTxStore.values === 'function') {
+    for (const tx of atbTxStore.values()) {
+      if (!uid || String(tx.userId || '') === uid) list.push(tx);
+    }
+  }
+  list.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+  return res.json({ ok: true, items: list.slice(0, 40) });
 });
 
 server.listen(PORT, () => {

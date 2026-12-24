@@ -633,7 +633,7 @@
           document.getElementById("deposit-amount").value = "";
           document.getElementById("wallet-status").textContent = "⏳ ጥያቄ #" + d.tx.id + " (" + formatBirr(val) + " ብር) ለማጽደቅ ተልኳል።";
         } else {
-          document.getElementById("wallet-status").textContent = "⚠️ ጥያቄውን መላክ አልተቻለም።";
+          document.getElementById("wallet-status").textContent = (d && (d.duplicateRef || /ያገለገለ/.test(d.error || ""))) ? "⚠️ ያገለገለ ደረሰኝ ተጠቅመዋል" : "⚠️ ጥያቄውን መላክ አልተቻለም።";
         }
       }).catch(() => {
         document.getElementById("wallet-status").textContent = "⚠️ የኔትወርክ ችግር አጋጥሟል።";
@@ -2101,6 +2101,60 @@
   setInterval(syncDelta, 6000);
   document.addEventListener('visibilitychange', function() { if (!document.hidden) syncDelta(); });
   setTimeout(syncDelta, 1500);
+})();
+</script>
+
+
+<script id="atb-wallet-history-sync">
+(function() {
+  function getUid() {
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+    return u && u.id ? String(u.id) : '';
+  }
+  function statusLabel(st) {
+    if (st === 'approved') return 'ጸድቋል (Approved)';
+    if (st === 'rejected') return 'ሪጀክት (Rejected)';
+    return 'Pending';
+  }
+  function renderServerHistory(items) {
+    const container = document.getElementById('wview-history') || document.querySelector('#screen-wallet .wallet-history, #screen-wallet');
+    if (!container || !Array.isArray(items) || !items.length) return;
+    let box = document.getElementById('atb-server-tx-list');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'atb-server-tx-list';
+      box.style.cssText = 'margin:10px 0;display:flex;flex-direction:column;gap:8px;';
+      const target = document.getElementById('wview-history') || container;
+      target.prepend(box);
+    }
+    box.innerHTML = items.map(function(tx) {
+      const isW = tx.type === 'withdraw';
+      const sign = isW ? '-' : '+';
+      const title = (isW ? 'Withdraw' : 'Deposit') + ' • ' + (tx.phone || '') + (tx.ref ? ' • ' + tx.ref : ' • #' + tx.id);
+      const st = statusLabel(tx.status);
+      const color = tx.status === 'rejected' ? '#fca5a5' : (tx.status === 'approved' ? '#6ee7b7' : '#fde68a');
+      return '<div style="background:rgba(2,26,36,0.68);border:1px solid rgba(255,255,255,0.2);border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;">' +
+        '<div><div style="font-weight:800;font-size:13px;color:#fff;">' + title + '</div>' +
+        '<div style="font-size:11px;color:#bae6fd;margin-top:3px;">#' + tx.id + ' • ' + (tx.amount || 0) + ' ብር</div></div>' +
+        '<div style="text-align:right;font-weight:800;font-size:12px;color:' + color + ';">' + sign + (tx.amount || 0) + '<br><span>' + st + '</span></div>' +
+      '</div>';
+    }).join('');
+  }
+  function loadHistory() {
+    const uid = getUid();
+    if (!uid) return;
+    fetch('/api/wallet/history?user_id=' + encodeURIComponent(uid))
+      .then(r => r.json())
+      .then(d => { if (d && d.ok) renderServerHistory(d.items || []); })
+      .catch(() => {});
+  }
+  document.addEventListener('click', function(ev) {
+    const t = (ev.target && ev.target.textContent || '').trim();
+    if (t === 'History') setTimeout(loadHistory, 200);
+  });
+  setInterval(loadHistory, 8000);
+  setTimeout(loadHistory, 1200);
 })();
 </script>
 
