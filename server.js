@@ -464,7 +464,7 @@ app.get('/api/user/phone', (req, res) => {
   const uid = String(req.query.user_id || '').trim();
   if (!uid) return res.status(400).json({ ok: false, error: 'missing user_id' });
   const phone = userPhonesMap.get(uid) || '';
-  return res.json({ ok: true, user_id: uid, phone });
+  return res.json({ ok: true, user_id: uid, phone, phone_verified: Boolean(phone) });
 });
 
 app.post('/api/user/phone', express.json(), (req, res) => {
@@ -472,7 +472,7 @@ app.post('/api/user/phone', express.json(), (req, res) => {
   const phone = normalizeEtPhone((req.body && req.body.phone) || '');
   if (!uid) return res.status(400).json({ ok: false, error: 'missing user_id' });
   if (phone) userPhonesMap.set(uid, phone);
-  return res.json({ ok: true, user_id: uid, phone });
+  return res.json({ ok: true, user_id: uid, phone, phone_verified: Boolean(phone) });
 });
 
 server.listen(PORT, () => {

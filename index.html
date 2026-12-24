@@ -1253,7 +1253,7 @@
 (function () {
   function applyVerifiedPhoneState(user) {
     const phone = (user?.phone || user?.phone_number || "").trim();
-    const isVerified = Boolean(user?.phone_verified && phone);
+    const isVerified = Boolean((user?.phone_verified || phone) && phone);
 
     document
       .querySelectorAll("[data-phone-input], #profile-phone, #wallet-phone, #withdraw-phone, input[type="tel"]")
