@@ -486,6 +486,11 @@ app.post('/webhook', express.json(), async (req, res) => {
     }
     if (update.callback_query && update.callback_query.data) {
       const cq = update.callback_query;
+    // ATB_FAST_CQ_ACK
+    if (cq && cq.id && typeof tgApi === 'function') {
+      tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: '⏳ በመስራት ላይ...' }).catch(() => {});
+    }
+    
       const actorId = String(cq.from && cq.from.id || '');
       const allowedChats = getStaffChatIds();
       const isAuthorized = !allowedChats.length || allowedChats.includes(String(cq.message && cq.message.chat && cq.message.chat.id || ''));
@@ -949,4 +954,26 @@ async function handleAuditTelegramUpdate(update) {
       body: JSON.stringify({ chat_id: chatId, text })
     });
   }
+}
+
+
+// ATB_DUP_REF_ALERT
+async function notifyAdminDuplicateRef(tx, existingTx) {
+  try {
+    const refVal = String((tx && tx.ref) || '').trim();
+    if (!refVal) return;
+    const text =
+      '⚠️ የተደጋገመ Ref ሙከራ!\n' +
+      'Ref: ' + refVal + '\n' +
+      'አዲስ ጥያቄ: #' + (tx.id || '') + ' (' + (tx.amount || 0) + ' ብር)\n' +
+      'ተጠቃሚ: ' + (tx.username || '') + ' (ID: ' + (tx.userId || '') + ')\n' +
+      'ቀደም ያለው: #' + ((existingTx && existingTx.id) || 'N/A');
+    if (typeof tgApi === 'function') {
+      const staffEnv = String(process.env.STAFF_CHAT_IDS || process.env.ADMIN_CHAT_ID || '');
+      const ids = staffEnv.split(',').map(s => s.trim()).filter(Boolean);
+      for (const id of ids) {
+        await tgApi('sendMessage', { chat_id: id, text });
+      }
+    }
+  } catch (_) {}
 }
