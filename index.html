@@ -2217,5 +2217,111 @@
 })();
 </script>
 
+
+<script id="atb-footer-and-paste-fix">
+(function() {
+  function getUid() {
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+    return u && u.id ? String(u.id) : '';
+  }
+
+  function findRefInput() {
+    return (
+      document.getElementById('deposit-ref') ||
+      document.getElementById('ref-input') ||
+      document.querySelector('input[placeholder*="FT26352A1B2C"], input[placeholder*="Transaction"], input[id*="ref"]')
+    );
+  }
+
+  function findStatusEl() {
+    return (
+      document.getElementById('wallet-status') ||
+      document.querySelector('[id*="wallet-status"], [class*="wallet-status"]')
+    );
+  }
+
+  // Normalize pasted/typed Transaction ID
+  document.addEventListener('input', function(e) {
+    const el = e.target;
+    if (!el || !el.matches) return;
+    if (el.matches('input[placeholder*="FT26352A1B2C"], input[id*="ref"]')) {
+      const cleaned = String(el.value || '').toUpperCase().replace(/s+/g, '');
+      if (el.value !== cleaned) el.value = cleaned;
+    }
+  }, true);
+
+  // Better Paste handling for Hulugram/Telegram WebView
+  window.atbPasteRef = async function() {
+    const el = findRefInput();
+    const st = findStatusEl();
+    if (!el) return;
+    el.focus();
+    try { el.select(); } catch (_) {}
+
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+        const txt = String(await navigator.clipboard.readText() || '').toUpperCase().replace(/s+/g, '');
+        if (txt) {
+          el.value = txt;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+          if (st) st.textContent = '✅ Ref ተለጥፏል: ' + txt;
+          return;
+        }
+      }
+    } catch (_) {}
+
+    try {
+      if (document.queryCommandSupported && document.queryCommandSupported('paste')) {
+        document.execCommand('paste');
+        const txt = String(el.value || '').toUpperCase().replace(/s+/g, '');
+        if (txt) {
+          el.value = txt;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          if (st) st.textContent = '✅ Ref ተለጥፏል: ' + txt;
+          return;
+        }
+      }
+    } catch (_) {}
+
+    if (st) {
+      st.textContent = '📋 ሳጥኑ ተመርጧል — በቁልፍ ሰሌዳዎ (Keyboard) ላይ Paste ይጫኑ።';
+    }
+  };
+
+  // Sync wallet footer status when latest deposit is approved
+  function syncApprovedFooter() {
+    const uid = getUid();
+    const st = findStatusEl();
+    if (!uid || !st) return;
+
+    fetch('/api/wallet/history?user_id=' + encodeURIComponent(uid))
+      .then(r => r.json())
+      .then(d => {
+        const items = (d && (d.items || d.transactions || d.history)) || [];
+        if (!Array.isArray(items) || !items.length) return;
+        const latestDep = items.find(x => (x.type || '').toLowerCase() !== 'withdraw');
+        if (!latestDep) return;
+        const status = String(latestDep.status || '').toLowerCase();
+        const id = latestDep.id || latestDep.txId || '';
+        const amt = Number(latestDep.amount || 0);
+        if (status === 'approved' || status === 'ጸድቋል') {
+          st.textContent = '✅ የገቢ ጥያቄ #' + id + ' (' + amt + ' ብር) ጸድቋል — ባላንስ ተዘምኗል።';
+        } else if (status === 'rejected') {
+          st.textContent = '❌ የገቢ ጥያቄ #' + id + ' (' + amt + ' ብር) ተቀባይነት አላገኘም።';
+        }
+      })
+      .catch(() => {});
+  }
+
+  setTimeout(syncApprovedFooter, 1500);
+  setInterval(syncApprovedFooter, 8000);
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) syncApprovedFooter();
+  });
+})();
+</script>
+
 </body>
 </html>
