@@ -1392,6 +1392,11 @@ async function pollServerPhone() {
 <script>
 (function () {
   function hideVerifiedShareButtons() {
+    const telVal = Array.from(document.querySelectorAll("input[type=\"tel\"], input")).map(i => (i.value || "").trim()).find(v => /^(2519|09|\+2519)\d{7,8}$/.test(v)) || "";
+    const hasVerifiedBadge = Array.from(document.querySelectorAll("*")).some(el => el.children.length === 0 && (el.textContent || "").trim() === "Verified");
+    if (!window.__VERIFIED_PHONE_LOCKED__ && (window.__ATB_VERIFIED_PHONE__ || telVal || hasVerifiedBadge)) {
+      window.__VERIFIED_PHONE_LOCKED__ = true;
+    }
     if (!window.__VERIFIED_PHONE_LOCKED__) return;
     document.querySelectorAll("[data-share-contact], .share-contact-btn, #share-contact-btn, button, .btn").forEach((el) => {
       const txt = (el.textContent || "").toLowerCase();
