@@ -2364,5 +2364,74 @@ async function pollServerPhone() {
 })();
 </script>
 
+
+<script id="ATB_VOICE_ONLY_OVERRIDE">
+(function() {
+  // 1. Disable button click / synth beep tones on UI interactions
+  window.playClickTone = function() {};
+  window.playBeep = function() {};
+  window.playButtonSound = function() {};
+
+  if (window.AudioContext || window.webkitAudioContext) {
+    const OrigCtx = window.AudioContext || window.webkitAudioContext;
+    let allowSingleTone = false;
+    window.__atbAllowSingleTone = function(fn) {
+      allowSingleTone = true;
+      try { return fn(); } finally { allowSingleTone = false; }
+    };
+    window.AudioContext = window.webkitAudioContext = new Proxy(OrigCtx, {
+      construct(target, args) {
+        const ctx = new target(...args);
+        if (!allowSingleTone) {
+          const origCreateOsc = ctx.createOscillator.bind(ctx);
+          ctx.createOscillator = function() {
+            const osc = origCreateOsc();
+            const origStart = osc.start.bind(osc);
+            osc.start = function() {
+              try { osc.disconnect(); } catch (_) {}
+            };
+            return osc;
+          };
+        }
+        return ctx;
+      }
+    });
+  }
+
+  // 2. Female announcer voice helper for number calls & winning announcements
+  function pickFemaleVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const preferred = [
+      'Google UK English Female',
+      'Google US English',
+      'Microsoft Zira',
+      'Samantha',
+      'Victoria',
+      'Karen',
+      'female'
+    ];
+    for (const name of preferred) {
+      const match = voices.find(v => (v.name || '').toLowerCase().includes(name.toLowerCase()));
+      if (match) return match;
+    }
+    return voices.find(v => (v.lang || '').toLowerCase().startsWith('am')) || voices[0] || null;
+  }
+
+  window.atbAnnounceFemale = function(message) {
+    if (!message || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(String(message));
+      const voice = pickFemaleVoice();
+      if (voice) utter.voice = voice;
+      utter.pitch = 1.15;
+      utter.rate = 0.98;
+      window.speechSynthesis.speak(utter);
+    } catch (_) {}
+  };
+})();
+</script>
+
 </body>
 </html>
