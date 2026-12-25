@@ -2127,35 +2127,16 @@
 
 
 
-<script id="atb-approved-delta-sync">
+
+
+
+<script id="atb-balance-guard-v4">
 (function() {
-  try { localStorage.removeItem('atb_applied_delta_v1'); localStorage.removeItem('atb_applied_delta_v2'); } catch (_) {}
-  const KEY = 'atb_applied_delta_v3';
-  function getUid() {
-    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-    const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
-    return u && u.id ? String(u.id) : '';
-  }
-  function syncDelta() {
-    const uid = getUid();
-    if (!uid) return;
-    fetch('/api/wallet/balance?user_id=' + encodeURIComponent(uid))
-      .then(r => r.json())
-      .then(d => {
-        if (!d || !d.ok) return;
-        const target = Number(d.delta || 0);
-        const prev = Number(localStorage.getItem(KEY) || 0);
-        const diff = Number((target - prev).toFixed(2));
-        if (diff > 0 && typeof balance === 'number') {
-          balance = Number((balance + diff).toFixed(2));
-          localStorage.setItem(KEY, String(target));
-          if (typeof syncIdentity === 'function') syncIdentity();
-          if (typeof saveState === 'function') saveState();
-        }
-      })
-      .catch(() => {});
-  }
-  setInterval(syncDelta, 10000);
+  try {
+    localStorage.removeItem('atb_applied_delta_v1');
+    localStorage.removeItem('atb_applied_delta_v2');
+    localStorage.removeItem('atb_applied_delta_v3');
+  } catch (_) {}
 })();
 </script>
 

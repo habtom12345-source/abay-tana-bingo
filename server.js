@@ -460,9 +460,7 @@ app.post('/webhook', express.json(), async (req, res) => {
         const kindAm = tx.type === 'withdraw' ? 'ወጪ (Withdraw)' : 'ገቢ (Deposit)';
         if (tx.status === 'approved') {
           if (refKey) { atbApprovedRefs.add(refKey); atbUsedRefs.add(refKey); }
-          if (tx.type !== 'withdraw') {
-            adjustPlayerBalance(tx.userId, 0, 'withdraw_reject');
-          }
+          if (action === 'tx_approve' && tx.type !== 'withdraw') { adjustPlayerBalance(tx.userId, Number(tx.amount || 0)); }
           if (tx.userId && /^\d+$/.test(String(tx.userId))) {
             await tgApi('sendMessage', {
               chat_id: String(tx.userId),
@@ -470,10 +468,7 @@ app.post('/webhook', express.json(), async (req, res) => {
             });
           }
         } else {
-          if (tx.type === 'withdraw' && prevStatus !== 'rejected' && !atbRefundedTxIds.has(tx.id)) {
-            atbRefundedTxIds.add(tx.id);
-            adjustPlayerBalance(tx.userId, 0, 'withdraw_reject');
-          }
+          if (action === 'tx_approve' && tx.type === 'withdraw') { /* withdraw approved */ }
           if (tx.userId && /^\d+$/.test(String(tx.userId))) {
             await tgApi('sendMessage', {
               chat_id: String(tx.userId),
