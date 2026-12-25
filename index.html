@@ -1346,7 +1346,7 @@ async function pollServerPhone() {
 
 <script>
 (function () {
-  function applyVerifiedPhoneState(user) {
+  function applyVerifiedPhoneState(user) { /* ATB_HIDE_VERIFIED_CONTACT_BTNS */
     const phone = (user?.phone || user?.phone_number || "").trim();
     const isVerified = Boolean((user?.phone_verified || phone) && phone);
 
