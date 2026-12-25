@@ -360,7 +360,16 @@ app.post('/api/wallet/deposit', requireTelegramAuth, (req, res) => {
 
 app.post('/api/wallet/withdraw', requireTelegramAuth, (req, res) => {
   try {
-    const data = recordWithdrawal({ ...req.body, staffName: req.body.staffName || 'habtom' });
+    const authUid = req.tgUser && req.tgUser.id ? String(req.tgUser.id) : "";
+    const payload = { ...req.body, staffName: req.body.staffName || 'habtom' };
+    if (authUid) payload.userId = authUid;
+    const verifiedRaw = (typeof verifiedPhones !== "undefined" && authUid && verifiedPhones.get) ? verifiedPhones.get(authUid) : "";
+    if (verifiedRaw && payload.phone && typeof normalizeEtPhone === "function") {
+      if (normalizeEtPhone(payload.phone) !== normalizeEtPhone(verifiedRaw)) {
+        return res.status(400).json({ ok: false, error: "PHONE_MISMATCH", message: "ወጪ የሚደረገው ከተረጋገጠው ስልክ ቁጥር ጋር መመሳሰል አለበት።" });
+      }
+    }
+    const data = recordWithdrawal(payload);
     res.json({ ok: true, ...data });
   } catch (e) {
     res.status(400).json({ ok: false, error: e.message });
