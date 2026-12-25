@@ -431,6 +431,17 @@ app.post('/webhook', express.json(), async (req, res) => {
   try {
     const update = req.body || {};
     
+    // ATB_WEBHOOK_AUDIT_DIRECT
+    if (update.message && typeof update.message.text === 'string' && update.message.text.trim().startsWith('/audit')) {
+      try {
+        if (typeof handleAuditTelegramUpdate === 'function') {
+          await handleAuditTelegramUpdate(update);
+        }
+      } catch (e) {
+        console.error('audit webhook error:', e && e.message ? e.message : e);
+      }
+      return res.status(200).json({ ok: true });
+    }
     if (update.callback_query && update.callback_query.data) {
       const cq = update.callback_query;
       const actorId = String(cq.from && cq.from.id || '');
