@@ -1,47 +1,25 @@
 
-// ATB_AUDIT_CMD_HANDLER
-function isAdminAuditSender(chatId) {
-  const id = String(chatId || '').trim();
-  if (!id) return false;
-  const adminOnly = String(process.env.ADMIN_CHAT_ID || '').trim();
-  if (adminOnly) return id === adminOnly;
-  const staff = typeof getStaffChatIds === 'function' ? getStaffChatIds() : [];
-  return staff.includes(id);
+// ATB_SAFE_STAFF_HELPERS
+const atbTxStore = new Map();
+
+// ATB_REF_AND_BAL_SYNC
+const atbApprovedRefs = new Set();
+const atbUsedRefs = new Set();
+const atbBalanceDelta = new Map();
+const atbRefundedTxIds = new Set();
+function normRef(r) {
+  return String(r || '').trim().toUpperCase().replace(/\s+/g, '');
 }
-
-function buildAuditSummaryText(targetUid) {
-  const uid = String(targetUid || '').trim();
-  const refCounts = new Map();
-  const byPlayer = new Map();
-
-  const ensurePlayer = (u, phone = '', username = '') => {
-    const k = String(u || phone || 'unknown');
-    if (!byPlayer.has(k)) {
-      byPlayer.set(k, {
-        userId: String(u || ''),
-        phone: String(phone || ''),
-        username: String(username || ''),
-        depositsApproved: 0,
-        withdrawalsApproved: 0,
-        withdrawalsPending: 0,
-        withdrawalsRejected: 0,
-        gamesPlayed: 0,
-        gameStake: 0,
-        gamePayout: 0,
-        flags: [],
-        txs: []
-      });
+function adjustPlayerBalance(userId, delta) {
+  const uid = String(userId || '').trim();
+  if (!uid) return;
+  const prev = Number(atbBalanceDelta.get(uid) || 0);
+  const next = Number((prev + Number(delta || 0)).toFixed(2));
+  atbBalanceDelta.set(uid, next);
+  try {
+    if (typeof io !== 'undefined' && io && typeof io.emit === 'function') {
+      io.emit('balance_update', { userId: uid, delta: Number(delta || 0), balanceDelta: next });
     }
-    return byPlayer.get(k);
-  };
-
-  if (typeof atbTxStore !== 'undefined' && atbTxStore && typeof atbTxStore.values === 'function') {
-    for (const tx of atbTxStore.values()) {
-      const p = ensurePlayer(tx.userId, tx.phone, tx.username);
-      p.txs.push(tx);
-      const amt = Number(tx.amount || 0);
-      const refKey = String(tx.ref || '').trim().toUpperCase().replace(/\s+/g, '');
-      if (tx.type === 'withdraw') { /* no auto-credit on reject */ }
   } catch (_) {}
 }
 
@@ -491,7 +469,10 @@ app.post('/webhook', express.json(), async (req, res) => {
             });
           }
         } else {
-          if (tx.type === 'withdraw') { /* no auto-credit on reject */ }
+          if (tx.type === 'withdraw' && prevStatus !== 'rejected' && !atbRefundedTxIds.has(tx.id)) {
+            atbRefundedTxIds.add(tx.id);
+            adjustPlayerBalance(tx.userId, Number(tx.amount || 0));
+          }
           if (tx.userId && /^\d+$/.test(String(tx.userId))) {
             await tgApi('sendMessage', {
               chat_id: String(tx.userId),
