@@ -10,7 +10,8 @@ const atbRefundedTxIds = new Set();
 function normRef(r) {
   return String(r || '').trim().toUpperCase().replace(/\s+/g, '');
 }
-function adjustPlayerBalance(userId, delta) {
+function adjustPlayerBalance(userId, delta) { // ATB_BLOCK_REJECT_ADD
+  if (arguments[2] === 'withdraw_reject') return;
   const uid = String(userId || '').trim();
   if (!uid) return;
   const prev = Number(atbBalanceDelta.get(uid) || 0);
@@ -460,7 +461,7 @@ app.post('/webhook', express.json(), async (req, res) => {
         if (tx.status === 'approved') {
           if (refKey) { atbApprovedRefs.add(refKey); atbUsedRefs.add(refKey); }
           if (tx.type !== 'withdraw') {
-            adjustPlayerBalance(tx.userId, Number(tx.amount || 0));
+            adjustPlayerBalance(tx.userId, 0, 'withdraw_reject');
           }
           if (tx.userId && /^\d+$/.test(String(tx.userId))) {
             await tgApi('sendMessage', {
@@ -471,7 +472,7 @@ app.post('/webhook', express.json(), async (req, res) => {
         } else {
           if (tx.type === 'withdraw' && prevStatus !== 'rejected' && !atbRefundedTxIds.has(tx.id)) {
             atbRefundedTxIds.add(tx.id);
-            adjustPlayerBalance(tx.userId, Number(tx.amount || 0));
+            adjustPlayerBalance(tx.userId, 0, 'withdraw_reject');
           }
           if (tx.userId && /^\d+$/.test(String(tx.userId))) {
             await tgApi('sendMessage', {
