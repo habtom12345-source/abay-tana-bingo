@@ -2124,15 +2124,13 @@
 </script>
 
 
+
+
+
 <script id="atb-approved-delta-sync">
 (function() {
-  const APPLIED_KEY = 'atb_applied_delta_v2';
-  function getApplied() {
-    try { return Number(localStorage.getItem(APPLIED_KEY) || 0); } catch (_) { return 0; }
-  }
-  function setApplied(v) {
-    try { localStorage.setItem(APPLIED_KEY, String(v)); } catch (_) {}
-  }
+  try { localStorage.removeItem('atb_applied_delta_v1'); localStorage.removeItem('atb_applied_delta_v2'); } catch (_) {}
+  const KEY = 'atb_applied_delta_v3';
   function getUid() {
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
@@ -2145,20 +2143,19 @@
       .then(r => r.json())
       .then(d => {
         if (!d || !d.ok) return;
-        const targetDelta = Number(d.delta || 0);
-        const applied = getApplied();
-        const diff = Number((targetDelta - applied).toFixed(2));
-        if (Math.abs(diff) >= 0.01 && typeof balance === 'number') {
+        const target = Number(d.delta || 0);
+        const prev = Number(localStorage.getItem(KEY) || 0);
+        const diff = Number((target - prev).toFixed(2));
+        if (diff > 0 && typeof balance === 'number') {
           balance = Number((balance + diff).toFixed(2));
-          setApplied(targetDelta);
+          localStorage.setItem(KEY, String(target));
           if (typeof syncIdentity === 'function') syncIdentity();
           if (typeof saveState === 'function') saveState();
         }
       })
       .catch(() => {});
   }
-  setInterval(syncDelta, 8000);
-  document.addEventListener('visibilitychange', function() { if (!document.hidden) syncDelta(); });
+  setInterval(syncDelta, 10000);
 })();
 </script>
 
