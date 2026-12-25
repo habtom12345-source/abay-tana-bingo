@@ -363,11 +363,15 @@ app.post('/api/wallet/withdraw', requireTelegramAuth, (req, res) => {
     const authUid = req.tgUser && req.tgUser.id ? String(req.tgUser.id) : "";
     const payload = { ...req.body, staffName: req.body.staffName || 'habtom' };
     if (authUid) payload.userId = authUid;
-    const verifiedRaw = (typeof verifiedPhones !== "undefined" && authUid && verifiedPhones.get) ? verifiedPhones.get(authUid) : "";
-    if (verifiedRaw && payload.phone && typeof normalizeEtPhone === "function") {
-      if (normalizeEtPhone(payload.phone) !== normalizeEtPhone(verifiedRaw)) {
+    const mapRef = (typeof userPhonesMap !== "undefined" && userPhonesMap && userPhonesMap.get) ? userPhonesMap : ((typeof verifiedPhones !== "undefined" && verifiedPhones && verifiedPhones.get) ? verifiedPhones : null);
+    const verifiedRaw = (authUid && mapRef) ? (mapRef.get(authUid) || "") : "";
+    if (verifiedRaw && typeof normalizeEtPhone === "function") {
+      const dbPhone = normalizeEtPhone(verifiedRaw);
+      const reqPhone = payload.phone ? normalizeEtPhone(payload.phone) : "";
+      if (!reqPhone || reqPhone !== dbPhone) {
         return res.status(400).json({ ok: false, error: "PHONE_MISMATCH", message: "ወጪ የሚደረገው ከተረጋገጠው ስልክ ቁጥር ጋር መመሳሰል አለበት።" });
       }
+      payload.phone = dbPhone;
     }
     const data = recordWithdrawal(payload);
     res.json({ ok: true, ...data });
