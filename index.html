@@ -2140,5 +2140,82 @@
 })();
 </script>
 
+
+<script id="atb-deposit-sync-and-paste">
+(function() {
+  function getUid() {
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+    return u && u.id ? String(u.id) : '';
+  }
+
+  // 1. Safe Paste fallback for Telegram/Hulugram WebView
+  window.atbPasteRef = async function(inputId) {
+    const el = document.getElementById(inputId || 'deposit-ref') || document.querySelector('input[placeholder*="FT26352A1B2C"], input[id*="ref"]');
+    const statusEl = document.getElementById('wallet-status');
+    if (!el) return;
+    el.focus();
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const txt = (await navigator.clipboard.readText() || '').trim();
+        if (txt) {
+          el.value = txt;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          if (statusEl) statusEl.textContent = '';
+          return;
+        }
+      }
+    } catch (_) {}
+    try {
+      document.execCommand('paste');
+      if (el.value && el.value.trim()) return;
+    } catch (_) {}
+    if (statusEl) {
+      statusEl.textContent = '📋 በWebView ውስጥ Paste ተከልክሏል — ሳጥኑን ተጭነው Paste ይበሉ።';
+    }
+  };
+
+  document.addEventListener('click', function(e) {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const label = (btn.textContent || '').toLowerCase();
+    const onclickAttr = (btn.getAttribute('onclick') || '').toLowerCase();
+    if (label.includes('paste') || onclickAttr.includes('paste')) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.atbPasteRef('deposit-ref');
+    }
+  }, true);
+
+  // 2. Deposit/Wallet balance sync from server delta (tracked once per delta value)
+  const SYNC_KEY = 'atb_server_delta_applied_v1';
+  function syncWalletBalance() {
+    const uid = getUid();
+    if (!uid) return;
+    fetch('/api/wallet/balance?user_id=' + encodeURIComponent(uid))
+      .then(r => r.json())
+      .then(d => {
+        if (!d || !d.ok) return;
+        const serverDelta = Number(d.delta || 0);
+        const prevApplied = Number(localStorage.getItem(SYNC_KEY) || 0);
+        const diff = Number((serverDelta - prevApplied).toFixed(2));
+        if (Math.abs(diff) >= 0.01 && typeof balance === 'number') {
+          balance = Number((balance + diff).toFixed(2));
+          localStorage.setItem(SYNC_KEY, String(serverDelta));
+          if (typeof syncIdentity === 'function') syncIdentity();
+          if (typeof saveState === 'function') saveState();
+        }
+      })
+      .catch(() => {});
+  }
+
+  setTimeout(syncWalletBalance, 1500);
+  setInterval(syncWalletBalance, 8000);
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) syncWalletBalance();
+  });
+})();
+</script>
+
 </body>
 </html>
