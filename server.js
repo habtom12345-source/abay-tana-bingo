@@ -867,3 +867,44 @@ app.get('/api/admin/audit', (req, res) => {
 server.listen(PORT, () => {
   console.log(`አባይና ጣና ቢንጎ ሰርቨር በ http://localhost:${PORT} ላይ ጀምሯል`);
 });
+
+async function handleAuditTelegramUpdate(update) {
+  const msg = update && update.message ? update.message : null;
+  if (!msg || !msg.text) return;
+  const chatId = msg.chat && msg.chat.id ? String(msg.chat.id) : '';
+  const senderId = msg.from && msg.from.id ? String(msg.from.id) : '';
+  const staffEnv = String(process.env.STAFF_CHAT_IDS || process.env.ADMIN_CHAT_ID || '');
+  const allowed = staffEnv.split(',').map(s => s.trim()).filter(Boolean);
+  if (allowed.length && !allowed.includes(chatId) && !allowed.includes(senderId)) {
+    if (typeof tgApi === 'function') {
+      await tgApi('sendMessage', { chat_id: chatId, text: '⛔ /audit ለአድሚን ብቻ ነው።' });
+    }
+    return;
+  }
+
+  const parts = msg.text.trim().split(/\s+/);
+  const target = parts[1] || 'all';
+  const baseUrl = 'http://127.0.0.1:' + (process.env.PORT || 10000);
+  const adminKey = process.env.ADMIN_KEY || '';
+  const url = baseUrl + '/api/admin/audit?user_id=' + encodeURIComponent(target) + (adminKey ? '&admin_key=' + encodeURIComponent(adminKey) : '');
+
+  let summary = '';
+  try {
+    const r = await fetch(url);
+    const data = await r.json();
+    summary = JSON.stringify(data, null, 2).slice(0, 3500);
+  } catch (e) {
+    summary = 'Audit fetch error: ' + (e && e.message ? e.message : e);
+  }
+
+  const text = '📊 Audit (' + target + ')\n' + summary;
+  if (typeof tgApi === 'function') {
+    await tgApi('sendMessage', { chat_id: chatId, text });
+  } else if (process.env.BOT_TOKEN) {
+    await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/sendMessage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text })
+    });
+  }
+}
