@@ -2336,5 +2336,33 @@ async function pollServerPhone() {
 })();
 </script>
 
+
+<script>
+(function lockVerifiedPhoneInputs() {
+  function applyLock() {
+    const locked = Boolean(window.__VERIFIED_PHONE_LOCKED__);
+    if (!locked) return;
+    const selectors = [
+      "input[name*=phone i]",
+      "input[id*=phone i]",
+      "input[placeholder*=ስልክ]",
+      "input[placeholder*=251]"
+    ];
+    document.querySelectorAll(selectors.join(",")).forEach((el) => {
+      if (el.closest("#atb-channel-gate")) return;
+      el.readOnly = true;
+      el.setAttribute("aria-readonly", "true");
+      el.style.opacity = "0.85";
+    });
+  }
+  const obs = new MutationObserver(applyLock);
+  document.addEventListener("DOMContentLoaded", () => {
+    applyLock();
+    obs.observe(document.body, { childList: true, subtree: true });
+  });
+  setInterval(applyLock, 1200);
+})();
+</script>
+
 </body>
 </html>

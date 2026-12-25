@@ -347,6 +347,31 @@ io.on("connection", (socket) => {
 
 
 const { recordDeposit, recordWithdrawal, getStaffReport } = require('./payments');
+async function getVerifiedPhoneForUser(uid) {
+  const key = String(uid || "").trim();
+  if (!key) return "";
+  if (typeof userPhonesMap !== "undefined" && userPhonesMap && typeof userPhonesMap.get === "function") {
+    const cached = userPhonesMap.get(key);
+    if (cached) return typeof normalizeEtPhone === "function" ? normalizeEtPhone(cached) : String(cached);
+  }
+  if (typeof pool !== "undefined" && pool && typeof pool.query === "function") {
+    try {
+      const r = await pool.query(
+        "SELECT phone, phone_verified FROM users WHERE telegram_id::text = $1 OR user_id::text = $1 LIMIT 1",
+        [key]
+      );
+      const row = r && r.rows && r.rows[0];
+      if (row && row.phone) {
+        const norm = typeof normalizeEtPhone === "function" ? normalizeEtPhone(row.phone) : String(row.phone);
+        if (typeof userPhonesMap !== "undefined" && userPhonesMap && typeof userPhonesMap.set === "function") {
+          userPhonesMap.set(key, norm);
+        }
+        return norm;
+      }
+    } catch (_) {}
+  }
+  return "";
+}
 const { requireAdminKey, requireTelegramAuth } = require('./telegramAuth');
 
 app.post('/api/wallet/deposit', requireTelegramAuth, (req, res) => {
@@ -358,20 +383,24 @@ app.post('/api/wallet/deposit', requireTelegramAuth, (req, res) => {
   }
 });
 
-app.post('/api/wallet/withdraw', requireTelegramAuth, (req, res) => {
+app.post('/api/wallet/withdraw', requireTelegramAuth, async (req, res) => {
   try {
     const authUid = req.tgUser && req.tgUser.id ? String(req.tgUser.id) : "";
     const payload = { ...req.body, staffName: req.body.staffName || 'habtom' };
     if (authUid) payload.userId = authUid;
-    const mapRef = (typeof userPhonesMap !== "undefined" && userPhonesMap && userPhonesMap.get) ? userPhonesMap : ((typeof verifiedPhones !== "undefined" && verifiedPhones && verifiedPhones.get) ? verifiedPhones : null);
-    const verifiedRaw = (authUid && mapRef) ? (mapRef.get(authUid) || "") : "";
-    if (verifiedRaw && typeof normalizeEtPhone === "function") {
-      const dbPhone = normalizeEtPhone(verifiedRaw);
-      const reqPhone = payload.phone ? normalizeEtPhone(payload.phone) : "";
-      if (!reqPhone || reqPhone !== dbPhone) {
-        return res.status(400).json({ ok: false, error: "PHONE_MISMATCH", message: "ወጪ የሚደረገው ከተረጋገጠው ስልክ ቁጥር ጋር መመሳሰል አለበት።" });
+    const verifiedPhone = await getVerifiedPhoneForUser(authUid);
+    if (verifiedPhone) {
+      const reqPhone = payload.phone && typeof normalizeEtPhone === "function"
+        ? normalizeEtPhone(payload.phone)
+        : String(payload.phone || "").trim();
+      if (reqPhone && reqPhone !== verifiedPhone) {
+        return res.status(400).json({
+          ok: false,
+          error: "PHONE_MISMATCH",
+          message: "ወጪ የሚደረገው ከተረጋገጠው ስልክ ቁጥር ጋር መመሳሰል አለበት።"
+        });
       }
-      payload.phone = dbPhone;
+      payload.phone = verifiedPhone;
     }
     const data = recordWithdrawal(payload);
     res.json({ ok: true, ...data });
