@@ -347,9 +347,9 @@ io.on("connection", (socket) => {
 
 
 const { recordDeposit, recordWithdrawal, getStaffReport } = require('./payments');
-const { requireAdminKey, optionalTelegramAuth } = require('./telegramAuth');
+const { requireAdminKey, requireTelegramAuth } = require('./telegramAuth');
 
-app.post('/api/wallet/deposit', optionalTelegramAuth, (req, res) => {
+app.post('/api/wallet/deposit', requireTelegramAuth, (req, res) => {
   try {
     const data = recordDeposit({ ...req.body, staffName: req.body.staffName || 'habtom' });
     res.json({ ok: true, ...data });
@@ -358,7 +358,7 @@ app.post('/api/wallet/deposit', optionalTelegramAuth, (req, res) => {
   }
 });
 
-app.post('/api/wallet/withdraw', optionalTelegramAuth, (req, res) => {
+app.post('/api/wallet/withdraw', requireTelegramAuth, (req, res) => {
   try {
     const data = recordWithdrawal({ ...req.body, staffName: req.body.staffName || 'habtom' });
     res.json({ ok: true, ...data });

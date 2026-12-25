@@ -80,3 +80,39 @@ function optionalTelegramAuth(req, res, next) {
 }
 
 module.exports = { verifyInitData, requireAdminKey, optionalTelegramAuth };
+
+function requireTelegramAuth(req, res, next) {
+  const botToken = process.env.BOT_TOKEN;
+  const initData = req.headers['x-telegram-init-data'] || req.body?.initData;
+
+  if (!botToken) {
+    return res.status(500).json({ ok: false, error: 'Missing BOT_TOKEN' });
+  }
+
+  if (!initData) {
+    return res.status(401).json({ ok: false, error: 'Missing Telegram initData' });
+  }
+
+  const check = verifyInitData(initData, botToken);
+  if (!check || !check.ok) {
+    return res.status(401).json({
+      ok: false,
+      error: 'Invalid Telegram initData',
+      reason: check?.reason || 'verification_failed'
+    });
+  }
+
+  req.tgUser = check.user;
+  req.tgAuth = {
+    telegramId: check.user?.id ? String(check.user.id) : null,
+    username: check.user?.username || null
+  };
+
+  if (check.user?.id && req.body && !req.body.userId) {
+    req.body.userId = String(check.user.id);
+  }
+
+  return next();
+}
+
+module.exports.requireTelegramAuth = requireTelegramAuth;
