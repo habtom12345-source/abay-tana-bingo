@@ -2492,110 +2492,71 @@ async function pollServerPhone() {
 })();
 </script>
 
-<script id="ATB_GAME_BAL_ROW">
+
+<script id="ATB_LIVE_GAME_BAL_ONLY">
 (function () {
-  function parseBalanceNumber(raw) {
-    if (raw === null || raw === undefined) return null;
-    const m = String(raw).replace(/,/g, '').match(/[0-9]+(?:.[0-9]+)?/);
+  function extractNum(txt) {
+    if (!txt) return null;
+    const m = String(txt).replace(/,/g, '').match(/[0-9]+(?:.[0-9]+)?/);
     if (!m) return null;
     const n = Number(m[0]);
     return Number.isFinite(n) ? n : null;
   }
 
-  function findLiveBalance() {
-    const globals = [
-      window.walletBalance,
-      window.currentBalance,
-      window.userBalance,
-      window.state && window.state.balance,
-      window.appState && window.appState.balance
-    ];
-    for (const g of globals) {
-      const n = parseBalanceNumber(g);
-      if (n !== null) return n;
+  function getBalanceValue() {
+    const els = document.querySelectorAll('#screen-wallet *, #screen-profile *');
+    for (const el of els) {
+      if (el.children.length === 0) {
+        const t = (el.textContent || '').trim();
+        if (/^[0-9]+(?:.[0-9]+)?s*ብር$/.test(t)) {
+          return extractNum(t);
+        }
+      }
     }
-
-    const selectors = [
-      '#screen-wallet #wallet-balance',
-      '#screen-profile #profile-balance',
-      '#wallet-balance',
-      '#bal-display',
-      '.wallet-bal-amount',
-      '[data-balance]'
-    ];
-    for (const sel of selectors) {
-      const el = document.querySelector(sel);
-      if (el && el.textContent) {
-        const n = parseBalanceNumber(el.textContent);
+    const keys = Object.keys(window);
+    for (const k of keys) {
+      if (/bal/i.test(k) && (typeof window[k] === 'number' || typeof window[k] === 'string')) {
+        const n = extractNum(window[k]);
         if (n !== null) return n;
       }
     }
-
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i) || '';
-        if (!/bal|wallet|user|atb/i.test(k)) continue;
-        const v = localStorage.getItem(k);
-        if (!v) continue;
-        if (v.trim().startsWith('{')) {
-          const obj = JSON.parse(v);
-          const n = parseBalanceNumber(obj.balance ?? obj.walletBalance ?? obj.bal);
-          if (n !== null) return n;
-        } else {
-          const n = parseBalanceNumber(v);
-          if (n !== null && v.includes('.')) return n;
-        }
-      }
-    } catch (_) {}
-
     return null;
   }
 
-  function syncGameBalanceBadge() {
-    const p = document.getElementById('screen-profile');
-    const w = document.getElementById('screen-wallet');
-    const g = document.getElementById('screen-game');
-    const rulesBtn = document.querySelector('.top-bar .rules-btn');
+  function renderGameBalance() {
+    const gameScreen = document.getElementById('screen-game');
+    const isOpen = !!(gameScreen && !gameScreen.classList.contains('hidden'));
+    let pill = document.getElementById('atb-live-game-bal');
 
-    const pOpen = !!(p && !p.classList.contains('hidden'));
-    const wOpen = !!(w && !w.classList.contains('hidden'));
-    const gOpen = !!(g && !g.classList.contains('hidden'));
-
-    if (rulesBtn) {
-      rulesBtn.style.setProperty('display', (pOpen || wOpen || gOpen) ? 'none' : '', 'important');
+    if (!isOpen) {
+      if (pill) pill.remove();
+      return;
     }
 
-    let badge = document.getElementById('atb-game-bal-badge');
-    if (gOpen && g) {
-      const bal = findLiveBalance();
-      const host =
-        g.querySelector('.game-stats, .stats-row, .hud-row, .game-meta-grid, .game-header-grid') ||
-        g.firstElementChild;
-      if (bal !== null && host && host.parentNode) {
-        if (!badge) {
-          badge = document.createElement('div');
-          badge.id = 'atb-game-bal-badge';
-          badge.style.cssText =
-            'margin:4px 0 6px;padding:4px 12px;border-radius:999px;' +
-            'background:rgba(2,26,36,.82);border:1px solid rgba(250,204,21,.55);' +
-            'color:#fde047;font-size:11px;font-weight:800;text-align:center;';
-          host.parentNode.insertBefore(badge, host);
-        }
-        const formatted = Number.isInteger(bal) ? String(bal) : bal.toFixed(2);
-        const next = '💳 ቀሪ ባላንስ: ' + formatted + ' ብር';
-        if (badge.textContent !== next) badge.textContent = next;
-      }
-    } else if (badge) {
-      badge.remove();
+    const bal = getBalanceValue();
+    const target =
+      gameScreen.querySelector('.game-stats, .stats-row, .hud-row, .top-stats, .game-top') ||
+      gameScreen.firstElementChild;
+
+    if (!target || !target.parentNode) return;
+
+    if (!pill) {
+      pill = document.createElement('div');
+      pill.id = 'atb-live-game-bal';
+      pill.style.cssText =
+        'margin:0 0 6px;padding:4px 10px;border-radius:8px;' +
+        'background:rgba(2,26,36,0.72);border:1px solid rgba(250,204,21,0.45);' +
+        'color:#fde047;font-size:12px;font-weight:800;text-align:center;';
+      target.parentNode.insertBefore(pill, target);
     }
+
+    const label = bal === null ? 'ቀሪ ባላንስ: በመዘመን ላይ...' : ('ቀሪ ባላንስ: ' + bal.toFixed(2) + ' ብር');
+    if (pill.textContent !== label) pill.textContent = label;
   }
 
-  setInterval(syncGameBalanceBadge, 1500);
-  document.addEventListener('click', () => {
-    setTimeout(syncGameBalanceBadge, 120);
-    setTimeout(syncGameBalanceBadge, 600);
-  }, true);
-  setTimeout(syncGameBalanceBadge, 250);
+  setInterval(renderGameBalance, 1500);
+  document.addEventListener('click', () => setTimeout(renderGameBalance, 150), true);
+  setTimeout(renderGameBalance, 250);
 })();
 </script>
 </body>
