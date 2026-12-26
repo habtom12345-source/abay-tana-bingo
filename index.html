@@ -2889,5 +2889,169 @@ async function pollServerPhone() {
   setTimeout(applyAll, 150);
 })();
 </script>
+<script id="ATB_VOICE_ONLY_AND_SPECTATOR_JS">
+(function () {
+  // 1) Mute startup/alert oscillator tones while preserving speechSynthesis (female announcer voice)
+  try {
+    const OrigAudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (OrigAudioCtx && !OrigAudioCtx._atbMuted) {
+      function MutedAudioContext() {
+        const ctx = new OrigAudioCtx();
+        const origCreateOsc = ctx.createOscillator.bind(ctx);
+        ctx.createOscillator = function () {
+          const osc = origCreateOsc();
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+          try { osc.disconnect(); } catch (_) {}
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          return osc;
+        };
+        return ctx;
+      }
+      MutedAudioContext._atbMuted = true;
+      window.AudioContext = MutedAudioContext;
+      if (window.webkitAudioContext) window.webkitAudioContext = MutedAudioContext;
+    }
+  } catch (_) {}
+
+  // Block known tone/beep/chime helper names if exposed globally
+  for (const fn of ['playTone', 'playBeep', 'playChime', 'playSound', 'playAlertTone', 'beep']) {
+    if (typeof window[fn] === 'function' && !window[fn]._atbBlocked) {
+      const blocked = function () {};
+      blocked._atbBlocked = true;
+      window[fn] = blocked;
+    }
+  }
+
+  // Prefer female voice when speaking calls/announcements
+  if (window.speechSynthesis && typeof window.speechSynthesis.speak === 'function') {
+    const origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+    if (!origSpeak._atbFemaleWrapped) {
+      const wrappedSpeak = function (utterance) {
+        try {
+          const voices = window.speechSynthesis.getVoices() || [];
+          const female = voices.find((v) =>
+            /female|woman|zira|samantha|victoria|google uk english female|amharic/i.test(v.name || '')
+          );
+          if (female && utterance) utterance.voice = female;
+        } catch (_) {}
+        return origSpeak(utterance);
+      };
+      wrappedSpeak._atbFemaleWrapped = true;
+      window.speechSynthesis.speak = wrappedSpeak;
+    }
+  }
+
+  // 2) Spectator mode when joining a stake whose live game has already started calling
+  let spectatorActive = false;
+  let spectatorStake = null;
+  let lastSeenGameId = '';
+  let wasCallingInGame = false;
+
+  function isLiveCallingActive() {
+    const g = document.getElementById('screen-game');
+    const gOpen = !!(g && !g.classList.contains('hidden'));
+    const statusText = (g ? g.textContent : '') || '';
+    const calledMatch = statusText.match(/Calleds*[:
+s]*([0-9]+)/i);
+    const calledCount = calledMatch ? Number(calledMatch[1]) : 0;
+
+    if (window.gameState && (window.gameState.inProgress || window.gameState.calling || window.gameState.status === 'playing')) {
+      return true;
+    }
+    if (gOpen && calledCount > 0) return true;
+    if (/ጨዋታው ጀምሯል|calling|in progress/i.test(statusText) && calledCount > 0) return true;
+    return false;
+  }
+
+  function currentGameId() {
+    const g = document.getElementById('screen-game');
+    const m = ((g && g.textContent) || '').match(/Game IDs*[:
+s]*([A-Z0-9-]+)/i);
+    return m ? m[1] : '';
+  }
+
+  function ensureSpectatorBanner() {
+    const g = document.getElementById('screen-game');
+    if (!g) return;
+    let banner = document.getElementById('atb-spectator-banner');
+    if (!spectatorActive) {
+      if (banner) banner.remove();
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'atb-spectator-banner';
+      banner.style.cssText =
+        'margin:4px 0 6px;padding:6px 10px;border-radius:10px;' +
+        'background:rgba(15,23,42,0.88);border:1px solid rgba(56,189,248,0.65);' +
+        'color:#7dd3fc;font-size:12px;font-weight:800;text-align:center;';
+      banner.textContent = '👁️ የተመልካች ሁኔታ (Live): ይህ ዙር ሲጠናቀቅ ወደ ካርድ መረጣ ይገባሉ።';
+      g.prepend(banner);
+    }
+  }
+
+  function enterSpectator(stake) {
+    spectatorActive = true;
+    spectatorStake = stake || spectatorStake;
+    if (typeof window.hideAllScreens === 'function') window.hideAllScreens();
+    const g = document.getElementById('screen-game');
+    if (g) g.classList.remove('hidden');
+    ensureSpectatorBanner();
+  }
+
+  function returnToCardSelection() {
+    if (!spectatorActive) return;
+    spectatorActive = false;
+    ensureSpectatorBanner();
+    if (typeof window.hideAllScreens === 'function') window.hideAllScreens();
+    const cards = document.getElementById('screen-cards');
+    const stake = document.getElementById('screen-stake');
+    if (cards) cards.classList.remove('hidden');
+    else if (stake) stake.classList.remove('hidden');
+
+    if (spectatorStake && typeof window.selectStake === 'function') {
+      try { window.selectStake(spectatorStake); } catch (_) {}
+    }
+  }
+
+  // Intercept stake selection buttons when live game is already calling
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest('button');
+    if (!btn) return;
+    const oc = btn.getAttribute('onclick') || '';
+    const m = oc.match(/selectStakes*(s*(d+)s*)/i);
+    if (!m) return;
+
+    if (isLiveCallingActive()) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      enterSpectator(Number(m[1]));
+    }
+  }, true);
+
+  // Monitor game lifecycle to transition spectator -> card selection after round ends
+  setInterval(() => {
+    const gid = currentGameId();
+    const callingNow = isLiveCallingActive();
+
+    if (callingNow) {
+      wasCallingInGame = true;
+      if (gid) lastSeenGameId = gid;
+    } else if (spectatorActive && wasCallingInGame) {
+      const g = document.getElementById('screen-game');
+      const txt = (g && g.textContent) || '';
+      const roundEnded = /winner|አሸናፊ|ተጠናቋል|game over|finished|ended/i.test(txt) || (gid && lastSeenGameId && gid !== lastSeenGameId);
+      if (roundEnded || !callingNow) {
+        wasCallingInGame = false;
+        returnToCardSelection();
+      }
+    }
+    ensureSpectatorBanner();
+  }, 1200);
+})();
+</script>
 </body>
 </html>
