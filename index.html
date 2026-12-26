@@ -3562,5 +3562,26 @@ s]*([0-9]+)/);
   hideContactWarning();
 })();
 </script>
+<script id="ATB_NATIVE_WALLET_TOGGLE_JS">
+(function () {
+  function syncPanels(mode) {
+    const dep = document.getElementById('wpanel-deposit');
+    const wd = document.getElementById('wpanel-withdraw');
+    if (dep) dep.classList.toggle('hidden', mode !== 'deposit');
+    if (wd) wd.classList.toggle('hidden', mode !== 'withdraw');
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest('button[onclick*="openWalletForm"]');
+    if (!btn) return;
+    const oc = btn.getAttribute('onclick') || '';
+    const m = oc.match(/openWalletForm(s*['"](deposit|withdraw)['"]s*)/i);
+    if (!m) return;
+    const mode = m[1].toLowerCase();
+    setTimeout(() => syncPanels(mode), 0);
+    setTimeout(() => syncPanels(mode), 120);
+  }, true);
+})();
+</script>
 </body>
 </html>
