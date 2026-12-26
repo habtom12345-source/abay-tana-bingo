@@ -1400,7 +1400,7 @@
             if (ok && phone) {
               window.__ATB_VERIFIED_PHONE__ = phone;
               window.__VERIFIED_PHONE_LOCKED__ = true;
-              btn.style.display = "none";
+              
               applyPhoneToInputs(phone);
               if (u && u.id) {
                 fetch("/api/user/phone", {
@@ -2695,7 +2695,7 @@ async function pollServerPhone() {
     let btn = document.getElementById('atb-wallet-refresh-btn');
 
     if (!isOpen) {
-      if (btn) btn.style.display = 'none';
+      if (btn) 
       return;
     }
 
@@ -2717,7 +2717,7 @@ async function pollServerPhone() {
         w.prepend(btn);
       }
     }
-    btn.style.display = 'inline-flex';
+    
   }
 
   setInterval(ensureWalletRefreshButton, 1200);
@@ -2788,7 +2788,7 @@ async function pollServerPhone() {
     let btn = document.getElementById('atb-profile-refresh-btn');
 
     if (!isOpen) {
-      if (btn) btn.style.display = 'none';
+      if (btn) 
       return;
     }
 
@@ -2804,7 +2804,7 @@ async function pollServerPhone() {
       });
       topBar.appendChild(btn);
     }
-    btn.style.display = 'inline-flex';
+    
   }
 
   setInterval(ensureProfileRefreshButton, 1200);
@@ -2944,19 +2944,10 @@ async function pollServerPhone() {
     let btn = document.getElementById('atb-share-contact-btn');
 
     if (!btn) {
-      const saveBtn = Array.from(p.querySelectorAll('button')).find((b) =>
-        /መረጃ አስቀምጥ|save/i.test(b.textContent || '')
-      );
-      btn = document.createElement('button');
-      btn.type = 'button';
-      btn.id = 'atb-share-contact-btn';
-      btn.className = 'atb-share-contact-btn';
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        handleShareContactClick(btn);
-      });
+      const saveBtn = p.querySelector('button[onclick*="saveProfile"], button.save-btn') ||
+      Array.from(p.querySelectorAll('button')).find((b) => /መረጃ|save/i.test(b.textContent || ''));
       if (saveBtn && saveBtn.parentNode) {
-        saveBtn.parentNode.insertBefore(btn, saveBtn.nextSibling);
+        saveBtn.insertAdjacentElement('afterend', btn);
       } else {
         p.appendChild(btn);
       }
@@ -2965,6 +2956,7 @@ async function pollServerPhone() {
     const st = loadContactState();
     btn.disabled = false;
     btn.classList.toggle('verified', st.shared);
+    btn.style.setProperty('display', 'flex', 'important');
     btn.textContent = st.shared
       ? '✅ Share Contact ተረጋግጧል (' + (st.phone || 'Saved') + ')'
       : '📱 Share Contact';
