@@ -249,19 +249,15 @@
   }
 </style>
 
+
 <style id="ATB_RULES_BAL_CSS">
-  /* Hide Rules button only on Live Game (3), Wallet (5), and Profile (6) */
-  body[data-atb-screen="live"] .top-bar .rules-btn,
-  body[data-atb-screen="live"] [onclick*="Rules"],
-  body[data-atb-screen="wallet"] .top-bar .rules-btn,
-  body[data-atb-screen="wallet"] [onclick*="Rules"],
-  body[data-atb-screen="profile"] .top-bar .rules-btn,
-  body[data-atb-screen="profile"] [onclick*="Rules"] {
+  /* Hide Rules ONLY on 3 (screen-game), 5 (screen-wallet), and 6 (screen-profile) */
+  body.atb-hide-rules .top-bar .rules-btn {
     display: none !important;
   }
   .atb-live-bal-pill {
-    background: rgba(2, 26, 36, 0.72);
-    border: 1px solid rgba(250, 204, 21, 0.45);
+    background: rgba(2, 26, 36, 0.78);
+    border: 1px solid rgba(250, 204, 21, 0.55);
     color: #fde047;
     border-radius: 999px;
     padding: 4px 10px;
@@ -2385,79 +2381,83 @@ async function pollServerPhone() {
 })();
 </script>
 
+
 <script id="ATB_RULES_BAL_SYNC">
 (function () {
-  let lastScreen = '';
-  let lastWalletSync = 0;
+  let prevActive = '';
+  let lastSync = 0;
 
-  function detectScreen() {
-    const bodyText = document.body.innerText || '';
-    const isLive = /Game ID|Derash|BINGO!/i.test(bodyText) && !/Countdown/i.test(bodyText);
-    const isWallet = /Wallet Balance|Deposit|Withdraw/i.test(bodyText) && !/Total Games/i.test(bodyText);
-    const isProfile = /መገለጫ|የዋሌት ባላንስ|መረጃ አስቀምጥ/i.test(bodyText);
-
-    if (isLive) return 'live';
-    if (isWallet) return 'wallet';
-    if (isProfile) return 'profile';
-    return 'lobby';
+  function isVisible(id) {
+    const el = document.getElementById(id);
+    return !!(el && !el.classList.contains('hidden'));
   }
 
-  function getCurrentBalanceText() {
-    const balEl = document.querySelector('#wallet-balance, #bal-display, .wallet-bal-amount, [data-balance]');
-    if (balEl && balEl.textContent.trim()) return balEl.textContent.trim();
-    const m = (document.body.innerText || '').match(/ባላንስs*[:
-]?s*([0-9]+(?:.[0-9]+)?)/);
+  function getActiveScreenId() {
+    for (const id of ['screen-game', 'screen-wallet', 'screen-profile', 'screen-history', 'screen-cards', 'screen-stake']) {
+      if (isVisible(id)) return id;
+    }
+    return 'screen-stake';
+  }
+
+  function readBalance() {
+    const candidates = [
+      document.getElementById('wallet-balance'),
+      document.getElementById('balance-display'),
+      document.querySelector('.wallet-bal-amount'),
+      document.querySelector('#screen-wallet .balance, #screen-profile .balance')
+    ];
+    for (const el of candidates) {
+      if (el && el.textContent.trim()) {
+        const m = el.textContent.match(/[0-9]+(?:.[0-9]+)?/);
+        if (m) return m[0] + ' ብር';
+      }
+    }
+    const m = (document.body.innerText || '').match(/ባላንስ[^
+0-9]*([0-9]+(?:.[0-9]+)?)/);
     return m ? (m[1] + ' ብር') : '';
   }
 
-  function syncLiveBalanceBadge() {
-    const topBar = document.querySelector('.top-bar');
-    if (!topBar) return;
-    let pill = document.getElementById('atb-live-bal-pill');
-    const balTxt = getCurrentBalanceText();
+  function syncRulesAndBalance() {
+    const active = getActiveScreenId();
+    const shouldHideRules = (active === 'screen-game' || active === 'screen-wallet' || active === 'screen-profile');
+    document.body.classList.toggle('atb-hide-rules', shouldHideRules);
 
-    if (document.body.dataset.atbScreen === 'live' && balTxt) {
-      if (!pill) {
-        pill = document.createElement('span');
-        pill.id = 'atb-live-bal-pill';
-        pill.className = 'atb-live-bal-pill';
-        topBar.appendChild(pill);
+    const topBar = document.querySelector('.top-bar');
+    let pill = document.getElementById('atb-live-bal-pill');
+    if (active === 'screen-game' && topBar) {
+      const bal = readBalance();
+      if (bal) {
+        if (!pill) {
+          pill = document.createElement('span');
+          pill.id = 'atb-live-bal-pill';
+          pill.className = 'atb-live-bal-pill';
+          topBar.appendChild(pill);
+        }
+        const txt = '💳 ' + bal;
+        if (pill.textContent !== txt) pill.textContent = txt;
       }
-      const nextText = '💳 ' + balTxt;
-      if (pill.textContent !== nextText) pill.textContent = nextText;
     } else if (pill) {
       pill.remove();
     }
+
+    if ((active === 'screen-wallet' || active === 'screen-profile') && active !== prevActive) {
+      const now = Date.now();
+      if (now - lastSync > 3500) {
+        lastSync = now;
+        for (const fn of ['refreshWallet', 'loadWallet', 'fetchWallet', 'refreshProfile', 'loadProfile']) {
+          if (typeof window[fn] === 'function') {
+            try { window[fn](); } catch (_) {}
+          }
+        }
+      }
+    }
+    prevActive = active;
   }
 
-  function softRefreshWalletOrProfile(screen) {
-    const now = Date.now();
-    if (now - lastWalletSync < 4000) return;
-    lastWalletSync = now;
-    if (typeof window.refreshWallet === 'function') {
-      try { window.refreshWallet(); } catch (_) {}
-    }
-    if (screen === 'profile' && typeof window.refreshProfile === 'function') {
-      try { window.refreshProfile(); } catch (_) {}
-    }
-  }
-
-  function tick() {
-    const scr = detectScreen();
-    if (document.body.dataset.atbScreen !== scr) {
-      document.body.dataset.atbScreen = scr;
-    }
-    syncLiveBalanceBadge();
-    if ((scr === 'wallet' || scr === 'profile') && scr !== lastScreen) {
-      softRefreshWalletOrProfile(scr);
-    }
-    lastScreen = scr;
-  }
-
-  setInterval(tick, 1800);
+  setInterval(syncRulesAndBalance, 1200);
   document.addEventListener('click', () => {
-    setTimeout(tick, 150);
-    setTimeout(tick, 650);
+    setTimeout(syncRulesAndBalance, 100);
+    setTimeout(syncRulesAndBalance, 500);
   }, true);
 })();
 </script>
