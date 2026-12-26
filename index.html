@@ -2941,11 +2941,26 @@ async function pollServerPhone() {
   function updateProfileButtonState() {
     const p = document.getElementById('screen-profile');
     if (!p) return;
+    const isOpen = !p.classList.contains('hidden');
     let btn = document.getElementById('atb-share-contact-btn');
 
+    if (!isOpen) {
+      if (btn && btn.style.display !== 'none') btn.style.display = 'none';
+      return;
+    }
+
     if (!btn) {
-      const saveBtn = p.querySelector('button[onclick*="saveProfile"], button.save-btn') ||
-      Array.from(p.querySelectorAll('button')).find((b) => /መረጃ|save/i.test(b.textContent || ''));
+      const saveBtn =
+        p.querySelector('button[onclick*="saveProfile"], button.save-btn') ||
+        Array.from(p.querySelectorAll('button')).find((b) => /መረጃ|save/i.test(b.textContent || ''));
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'atb-share-contact-btn';
+      btn.className = 'atb-share-contact-btn';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        handleShareContactClick(btn);
+      });
       if (saveBtn && saveBtn.parentNode) {
         saveBtn.insertAdjacentElement('afterend', btn);
       } else {
@@ -2953,66 +2968,36 @@ async function pollServerPhone() {
       }
     }
 
+    // Remove accidental duplicate buttons if any
+    p.querySelectorAll('#atb-share-contact-btn').forEach((el, idx) => {
+      if (idx > 0) el.remove();
+    });
+
     const st = loadContactState();
-    btn.disabled = false;
-    btn.classList.toggle('verified', st.shared);
-    btn.style.setProperty('display', 'flex', 'important');
-    btn.textContent = st.shared
+    const nextText = st.shared
       ? '✅ Share Contact ተረጋግጧል (' + (st.phone || 'Saved') + ')'
       : '📱 Share Contact';
-  }
 
-  function showWithdrawNotice() {
-    const w = document.getElementById('screen-wallet');
-    if (!w) return;
-    let notice = document.getElementById('atb-wd-contact-notice');
-    if (!notice) {
-      notice = document.createElement('div');
-      notice.id = 'atb-wd-contact-notice';
-      notice.className = 'atb-wd-contact-notice';
-      notice.innerHTML =
-        '<span>⚠️ ወጪ ለማድረግ መጀመሪያ ከፕሮፋይል ላይ <b>Share Contact</b> ይጫኑ።</span>' +
-        '<button type="button" id="atb-go-profile-contact">Share Contact</button>';
-      w.appendChild(notice);
-      notice.querySelector('#atb-go-profile-contact').addEventListener('click', () => {
-        const profTab = Array.from(document.querySelectorAll('button, [onclick*="profile"], [onclick*="Profile"]')).find((el) =>
-          /profile|መገለጫ/i.test(el.textContent || el.getAttribute('onclick') || '')
-        );
-        if (profTab) profTab.click();
-        setTimeout(() => {
-          const sc = document.getElementById('atb-share-contact-btn');
-          if (sc) sc.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }, 250);
-      });
+    if (btn.disabled) btn.disabled = false;
+    if (btn.classList.contains('verified') !== st.shared) {
+      btn.classList.toggle('verified', st.shared);
     }
-    notice.style.display = 'flex';
-  }
-
-  function hideWithdrawNotice() {
-    const notice = document.getElementById('atb-wd-contact-notice');
-    if (notice) notice.style.display = 'none';
-  }
-
-  document.addEventListener('click', (e) => {
-    const target = e.target && e.target.closest('button');
-    if (!target || target.id === 'atb-share-contact-btn' || target.id === 'atb-go-profile-contact') return;
-    const txt = (target.textContent || '').trim();
-    const isWithdrawSubmit = /ወጪ አድርግ|withdraw/i.test(txt) && !/^s*↑?s*ወጪs*(Withdraw)s*$/i.test(txt);
-    if (!isWithdrawSubmit) return;
-
-    const st = loadContactState();
-    if (!st.shared) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-      showWithdrawNotice();
-    } else {
-      hideWithdrawNotice();
+    if (btn.textContent !== nextText) {
+      btn.textContent = nextText;
     }
-  }, true);
+    if (btn.style.display !== 'flex') {
+      btn.style.setProperty('display', 'flex', 'important');
+    }
+  }
 
-  setInterval(updateProfileButtonState, 1500);
-  document.addEventListener('click', () => setTimeout(updateProfileButtonState, 120), true);
+  let _scTimer = null;
+  function scheduleScUpdate() {
+    clearTimeout(_scTimer);
+    _scTimer = setTimeout(updateProfileButtonState, 180);
+  }
+
+  setInterval(updateProfileButtonState, 3000);
+  document.addEventListener('click', scheduleScUpdate, true);
   setTimeout(updateProfileButtonState, 250);
 })();
 </script>
@@ -3062,27 +3047,7 @@ async function pollServerPhone() {
     topBar.style.justifyContent = 'space-between';
     topBar.style.gap = '8px';
 
-    // Ensure Profile Share Contact button is visible under Save button
-    if (p && pOpen) {
-      let sc = document.getElementById('atb-share-contact-btn');
-      if (!sc) {
-        sc = document.createElement('button');
-        sc.type = 'button';
-        sc.id = 'atb-share-contact-btn';
-        sc.className = 'atb-share-contact-btn';
-        sc.textContent = '📱 Share Contact';
-        const saveBtn = Array.from(p.querySelectorAll('button')).find((b) =>
-          /መረጃ|save/i.test(b.textContent || '')
-        );
-        if (saveBtn && saveBtn.parentNode) {
-          saveBtn.insertAdjacentElement('afterend', sc);
-        } else {
-          p.appendChild(sc);
-        }
-      }
-      sc.style.setProperty('display', 'flex', 'important');
-    }
-  }
+    // Share Contact button lifecycle is owned solely by ATB_SHARE_CONTACT_JS (no-flicker)
 
   setInterval(syncHeaderSingle, 600);
   document.addEventListener('click', () => setTimeout(syncHeaderSingle, 80), true);
