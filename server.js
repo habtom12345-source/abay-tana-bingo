@@ -513,7 +513,16 @@ app.post('/webhook', express.json(), async (req, res) => {
           return res.sendStatus(200);
         }
         // ATB_USER_TX_NOTIFY
-        const prevStatus = tx.status;
+        // ATB_IDEMPOTENT_TX_GUARD
+      const prevStatus = tx.status;
+      if (prevStatus === 'approved' || prevStatus === 'rejected') {
+        await tgApi('answerCallbackQuery', {
+          callback_query_id: cq.id,
+          text: 'ℹ️ ይህ ጥያቄ አስቀድሞ ' + prevStatus + ' ሆኗል።',
+          show_alert: false
+        });
+        return res.sendStatus(200);
+      }
         tx.status = action === 'tx_approve' ? 'approved' : 'rejected';
         const kindAm = tx.type === 'withdraw' ? 'ወጪ (Withdraw)' : 'ገቢ (Deposit)';
         if (tx.status === 'approved') {
@@ -526,7 +535,7 @@ app.post('/webhook', express.json(), async (req, res) => {
             });
           }
         } else {
-          if (action === 'tx_approve' && tx.type === 'withdraw') { /* withdraw approved */ }
+          if (action === 'tx_approve' && tx.type === 'withdraw' && !tx.balanceDeducted) { tx.balanceDeducted = true; adjustPlayerBalance(tx.userId, -Math.abs(Number(tx.amount || 0))); }
           if (tx.userId && /^\d+$/.test(String(tx.userId))) {
             await tgApi('sendMessage', {
               chat_id: String(tx.userId),
@@ -534,11 +543,7 @@ app.post('/webhook', express.json(), async (req, res) => {
             });
           }
         }
-        if (tx.status === 'approved') {
-          if (refKey) atbApprovedRefs.add(refKey);
-          const sign = tx.type === 'withdraw' ? -1 : 1;
-          adjustPlayerBalance(tx.userId, sign * Number(tx.amount || 0));
-        }
+        /* duplicate adjustPlayerBalance removed */
         tx.decidedBy = actorId;
         tx.decidedAt = Date.now();
         atbTxStore.set(txId, tx);
