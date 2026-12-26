@@ -3489,5 +3489,78 @@ s]*([0-9]+)/);
   }, true);
 })();
 </script>
+<script id="ATB_HIDE_CONTACT_WARN_JS">
+(function () {
+  let contactShared = false;
+
+  function hasPhoneValue() {
+    if (contactShared) return true;
+    const inputs = document.querySelectorAll('input[type="tel"], input[name*="phone" i], input[id*="phone" i], input[placeholder*="ስልክ"], input[placeholder*="251"]');
+    for (const inp of inputs) {
+      const v = String(inp.value || '').replace(/D/g, '');
+      if (v.length >= 9) return true;
+    }
+    try {
+      const raw = JSON.stringify(localStorage);
+      if (/"(phone|contact|contactShared|phoneVerified|verified)"s*:s*(true|"251|"09|+?251)/i.test(raw)) {
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function hideContactWarning() {
+    if (!hasPhoneValue()) return;
+    const nodes = document.querySelectorAll('#screen-wallet * , .wallet-screen * , div, p, span');
+    for (const el of nodes) {
+      if (el.children.length > 2) continue;
+      const t = (el.textContent || '').trim();
+      if (/Share Contact/i.test(t) && /ወጪ|ፕሮፋይል|መጀመሪያ/.test(t)) {
+        const box = el.closest('[id*="warn" i], [class*="warn" i], [id*="alert" i], [class*="alert" i], [style*="background"]') || el;
+        box.style.setProperty('display', 'none', 'important');
+      }
+    }
+  }
+
+  // Listen for contact share / profile save actions
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest('button');
+    if (!btn) return;
+    const txt = (btn.textContent || '').trim();
+    if (/share contact|መረጃ አስቀምጥ|save/i.test(txt)) {
+      contactShared = true;
+      setTimeout(hideContactWarning, 300);
+      setTimeout(hideContactWarning, 1200);
+    }
+  }, true);
+
+  // Also observe /api/profile or wallet responses if phone is returned
+  if (typeof window.fetch === 'function' && !window.fetch._atbContactWatch) {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async function (...args) {
+      const res = await origFetch(...args);
+      try {
+        const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+        if (/profile|user|contact|wallet/i.test(url)) {
+          res.clone().json().then((d) => {
+            const p = d && (d.phone || d.contact || (d.user && (d.user.phone || d.user.contact)));
+            if (p && String(p).replace(/D/g, '').length >= 9) {
+              contactShared = true;
+              hideContactWarning();
+            }
+          }).catch(() => {});
+        }
+      } catch (_) {}
+      return res;
+    };
+    window.fetch._atbContactWatch = true;
+  }
+
+  const obs = new MutationObserver(() => hideContactWarning());
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(hideContactWarning, 1500);
+  hideContactWarning();
+})();
+</script>
 </body>
 </html>
