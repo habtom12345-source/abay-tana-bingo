@@ -685,7 +685,7 @@
         ? filtered.map(({ r, i }) => `
           <div class="game-hist-card" onclick="openHistoryDetail(${i})">
             <div class="game-hist-top"><div><div class="game-id-title">Game ${r.gameId}</div><div class="game-dt">📅 ${r.dateTime || ""}</div></div><span class="${r.status==='won'?'badge-won':'badge-lost'}">${r.status==='won'?'Won':'Lost'}</span></div>
-            <div class="game-metrics"><div><div class="m-lbl">Stake:</div><div class="m-val">${formatBirr(r.stake)}</div></div><div><div class="m-lbl">Cards:</div><div class="m-val">${r.cards || "-"}</div></div><div><div class="m-lbl">Prize:</div><div class="m-val">${formatBirr(r.prize)}</div></div><div><div class="m-lbl">Winners:</div><div class="m-val">${r.winners}</div></div></div>
+            <div class="game-metrics"><div><div class="m-lbl">Stake:</div><div class="m-val">${formatBirr(r.stake)}</div></div><div><div class="m-lbl">Cards:</div><div class="m-val">${r.cards || ''}</div></div><div><div class="m-lbl">Prize:</div><div class="m-val">${formatBirr(r.prize)}</div></div><div><div class="m-lbl">Winners:</div><div class="m-val">${r.winners}</div></div></div>
             <div class="hist-tap-hint">ዝርዝር ለማየት ይንኩ →</div>
           </div>`).join("")
         : `<div style="opacity:0.8;font-size:12px;">• እስካሁን የተመዘገበ ጨዋታ የለም።</div>`;
@@ -2433,5 +2433,33 @@ async function pollServerPhone() {
 })();
 </script>
 
+
+<script id="ATB_CLEAN_STRAY_DASHES">
+(function () {
+  function cleanDashes(root) {
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const toEmpty = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      const parent = n.parentElement;
+      if (!parent) continue;
+      if (parent.closest('script, style, input, textarea, select')) continue;
+      if (parent.id === 'wallet-phone-display' || parent.id === 'ball-letter') continue;
+      const t = (n.nodeValue || '').trim();
+      if (t === '-' || t === '—' || t === '–') {
+        toEmpty.push(n);
+      }
+    }
+    toEmpty.forEach(node => { node.nodeValue = ''; });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => cleanDashes(document.body));
+  } else {
+    cleanDashes(document.body);
+  }
+  setTimeout(() => cleanDashes(document.body), 600);
+})();
+</script>
 </body>
 </html>
