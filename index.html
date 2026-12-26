@@ -2678,5 +2678,92 @@ async function pollServerPhone() {
   setTimeout(ensureWalletRefreshButton, 250);
 })();
 </script>
+<script id="ATB_PROFILE_REF_JS">
+(function () {
+  let busy = false;
+
+  async function triggerProfileRefresh(btn) {
+    if (busy) return;
+    busy = true;
+    if (btn) btn.classList.add('spinning');
+
+    try {
+      for (const fn of ['refreshProfile', 'loadProfile', 'refreshWallet', 'loadWallet', 'loadHistory', 'fetchHistory', 'syncBalance', 'saveState']) {
+        if (typeof window[fn] === 'function') {
+          try { await window[fn](); } catch (_) {}
+        }
+      }
+
+      if (typeof socket !== 'undefined' && socket && socket.connected) {
+        try { socket.emit('get_profile'); } catch (_) {}
+        try { socket.emit('get_wallet'); } catch (_) {}
+      }
+
+      const userId =
+        window.telegramUserId ||
+        (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe &&
+          window.Telegram.WebApp.initDataUnsafe.user && window.Telegram.WebApp.initDataUnsafe.user.id) ||
+        '';
+
+      if (userId) {
+        const urls = ['/api/profile/' + encodeURIComponent(userId), '/api/wallet/' + encodeURIComponent(userId)];
+        for (const u of urls) {
+          try {
+            const r = await fetch(u, { cache: 'no-store' });
+            if (!r.ok) continue;
+            const d = await r.json();
+            const bal = d && (typeof d.balance === 'number' ? d.balance : (d.user && d.user.balance));
+            if (typeof bal === 'number' && Number.isFinite(bal)) {
+              const formatted = bal.toFixed(2) + ' ብር';
+              const pb = document.getElementById('prof-bal');
+              const wb = document.getElementById('wallet-bal');
+              if (pb) pb.textContent = formatted;
+              if (wb) wb.textContent = formatted;
+              break;
+            }
+          } catch (_) {}
+        }
+      }
+    } finally {
+      setTimeout(() => {
+        if (btn) btn.classList.remove('spinning');
+        busy = false;
+      }, 650);
+    }
+  }
+
+  function ensureProfileRefreshButton() {
+    const p = document.getElementById('screen-profile');
+    const topBar = document.querySelector('.top-bar');
+    if (!p || !topBar) return;
+
+    const isOpen = !p.classList.contains('hidden');
+    let btn = document.getElementById('atb-profile-refresh-btn');
+
+    if (!isOpen) {
+      if (btn) btn.style.display = 'none';
+      return;
+    }
+
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'atb-profile-refresh-btn';
+      btn.className = 'atb-wallet-ref-btn';
+      btn.innerHTML = '<span class="atb-ref-ico">↻</span><span>Refresh</span>';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        triggerProfileRefresh(btn);
+      });
+      topBar.appendChild(btn);
+    }
+    btn.style.display = 'inline-flex';
+  }
+
+  setInterval(ensureProfileRefreshButton, 1200);
+  document.addEventListener('click', () => setTimeout(ensureProfileRefreshButton, 120), true);
+  setTimeout(ensureProfileRefreshButton, 250);
+})();
+</script>
 </body>
 </html>
