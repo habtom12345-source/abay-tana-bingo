@@ -3336,5 +3336,158 @@ s]*([0-9]+)/);
   }
 })();
 </script>
+<script id="ATB_CARD_LOCK_ON_CALL_JS">
+(function () {
+  const MSG = 'ጨዋታው ጀምሯል';
+  const liveStakes = new Map();
+  let lastToastAt = 0;
+
+  function showStartedMessage() {
+    const now = Date.now();
+    if (now - lastToastAt < 1200) return;
+    lastToastAt = now;
+
+    const cardsScreen = document.getElementById('screen-cards');
+    if (cardsScreen && !document.getElementById('atb-started-msg-banner')) {
+      const banner = document.createElement('div');
+      banner.id = 'atb-started-msg-banner';
+      banner.style.cssText =
+        'margin:8px 0;padding:10px 12px;border-radius:10px;font-size:13px;font-weight:800;' +
+        'background:rgba(2,26,36,0.95);color:#fde047;border:1px solid rgba(250,204,21,0.6);' +
+        'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+      const txt = document.createElement('span');
+      txt.textContent = MSG;
+      const watchBtn = document.createElement('button');
+      watchBtn.type = 'button';
+      watchBtn.textContent = 'ጨዋታውን ተከታተል';
+      watchBtn.style.cssText =
+        'padding:6px 10px;border:0;border-radius:8px;background:#facc15;color:#0b2c36;font-weight:800;cursor:pointer;';
+      watchBtn.addEventListener('click', () => {
+        const g = document.getElementById('screen-game');
+        if (g) {
+          cardsScreen.classList.add('hidden');
+          g.classList.remove('hidden');
+        }
+      });
+      banner.appendChild(txt);
+      banner.appendChild(watchBtn);
+      cardsScreen.prepend(banner);
+    }
+
+    if (typeof window.showToast === 'function') {
+      try { window.showToast(MSG); return; } catch (_) {}
+    }
+    if (window.Telegram && window.Telegram.WebApp && typeof window.Telegram.WebApp.showAlert === 'function') {
+      try { window.Telegram.WebApp.showAlert(MSG); return; } catch (_) {}
+    }
+    try { alert(MSG); } catch (_) {}
+  }
+
+  function recordStatus(obj) {
+    if (!obj || typeof obj !== 'object') return;
+    const stake = Number(obj.stake || obj.bet || obj.roomStake || 0) || null;
+    const status = String(obj.status || obj.phase || obj.state || '').toLowerCase();
+    const calling = Boolean(
+      obj.calling ||
+      obj.inProgress ||
+      obj.isCalling ||
+      (Array.isArray(obj.calledNumbers) && obj.calledNumbers.length > 0) ||
+      (Number(obj.calledCount || 0) > 0)
+    );
+    const active = calling || /playing|calling|live|started|in_progress|in-progress/.test(status);
+    const finished = /finished|ended|completed|waiting|picking|countdown/.test(status) && !calling;
+
+    if (stake) {
+      if (active) liveStakes.set(stake, true);
+      else if (finished) liveStakes.set(stake, false);
+    } else if (active) {
+      liveStakes.set(0, true);
+    }
+  }
+
+  function scan(data, depth) {
+    if (!data || depth > 4) return;
+    if (Array.isArray(data)) {
+      for (const item of data) scan(item, depth + 1);
+      return;
+    }
+    if (typeof data === 'object') {
+      recordStatus(data);
+      for (const k of ['rooms', 'stakes', 'room', 'game', 'state', 'payload', 'data']) {
+        if (data[k]) scan(data[k], depth + 1);
+      }
+    }
+  }
+
+  if (typeof window.fetch === 'function' && !window.fetch._atbCardLockTracked) {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async function (...args) {
+      const res = await origFetch(...args);
+      try { res.clone().json().then((j) => scan(j, 0)).catch(() => {}); } catch (_) {}
+      return res;
+    };
+    window.fetch._atbCardLockTracked = true;
+  }
+
+  if (typeof window.WebSocket === 'function' && !window.WebSocket._atbCardLockTracked) {
+    const OrigWS = window.WebSocket;
+    function TrackedWS(url, protocols) {
+      const ws = protocols ? new OrigWS(url, protocols) : new OrigWS(url);
+      ws.addEventListener('message', (ev) => {
+        try {
+          const raw = String(ev.data || '');
+          scan(JSON.parse(raw.replace(/^d+/, '')), 0);
+        } catch (_) {}
+      });
+      return ws;
+    }
+    TrackedWS.prototype = OrigWS.prototype;
+    TrackedWS._atbCardLockTracked = true;
+    window.WebSocket = TrackedWS;
+  }
+
+  function isGameStartedForStake(stake) {
+    const n = Number(stake || 0);
+    if (n && liveStakes.has(n)) return Boolean(liveStakes.get(n));
+    if (liveStakes.get(0)) return true;
+
+    const g = document.getElementById('screen-game');
+    if (g) {
+      const txt = g.textContent || '';
+      const m = txt.match(/Calleds*[:
+s]*([0-9]+)/i);
+      const called = m ? Number(m[1]) : 0;
+      const betMatch = txt.match(/Bets*[:
+s]*([0-9]+)/i);
+      const gStake = betMatch ? Number(betMatch[1]) : null;
+      if (called > 0 && (!n || !gStake || n === gStake)) return true;
+      if (/ጨዋታው ጀምሯል/i.test(txt) && (!n || !gStake || n === gStake)) return true;
+    }
+    return false;
+  }
+
+  document.addEventListener('click', (e) => {
+    const cardsScreen = document.getElementById('screen-cards');
+    if (!cardsScreen || cardsScreen.classList.contains('hidden')) return;
+
+    const target = e.target && e.target.closest('button, .card-btn, [data-card], [onclick*="Card"], [onclick*="card"]');
+    if (!target || !cardsScreen.contains(target)) return;
+
+    const label = (target.textContent || '').trim();
+    if (/back|ተመለስ|rules|ተከታተል|watch/i.test(label) || target.closest('#atb-started-msg-banner')) return;
+
+    const betMatch = (cardsScreen.textContent || '').match(/መደብs*[:
+s]*([0-9]+)/);
+    const stake = betMatch ? Number(betMatch[1]) : null;
+
+    if (isGameStartedForStake(stake)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      showStartedMessage();
+    }
+  }, true);
+})();
+</script>
 </body>
 </html>
