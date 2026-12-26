@@ -3079,5 +3079,57 @@ s]*([A-Z0-9-]+)/i);
   }
 })();
 </script>
+<script id="ATB_FEMALE_VOICE_FIX">
+(function () {
+  if (!('speechSynthesis' in window)) return;
+  const synth = window.speechSynthesis;
+
+  function pickVoice() {
+    const voices = synth.getVoices() || [];
+    if (!voices.length) return null;
+    const score = (v) => {
+      const name = (v.name || '').toLowerCase();
+      const lang = (v.lang || '').toLowerCase();
+      let s = 0;
+      if (/am|et/.test(lang) || name.includes('amharic')) s += 60;
+      if (/female|woman|zira|samantha|victoria|google uk english female|aria|jenny|sonia|ava|moira|tessa/.test(name)) s += 50;
+      if (/en-us|en-gb/.test(lang)) s += 15;
+      if (/male|david|mark|daniel|george/.test(name)) s -= 30;
+      return s;
+    };
+    return voices.slice().sort((a, b) => score(b) - score(a))[0] || voices[0];
+  }
+
+  // Warm up voices list early
+  try { synth.getVoices(); } catch (_) {}
+  if (typeof synth.addEventListener === 'function') {
+    synth.addEventListener('voiceschanged', () => { try { synth.getVoices(); } catch (_) {} });
+  }
+
+  // Override global announce helper cleanly without oscillator tones
+  window.atbAnnounceCall = function (text) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    try {
+      if (typeof synth.resume === 'function') synth.resume();
+      if (synth.speaking || synth.pending) synth.cancel();
+      const u = new SpeechSynthesisUtterance(clean);
+      const v = pickVoice();
+      if (v) {
+        u.voice = v;
+        u.lang = v.lang || 'en-US';
+      } else {
+        u.lang = 'en-US';
+      }
+      u.rate = 0.98;
+      u.pitch = 1.12;
+      u.volume = 1;
+      setTimeout(() => {
+        try { synth.speak(u); } catch (_) {}
+      }, 40);
+    } catch (_) {}
+  };
+})();
+</script>
 </body>
 </html>
