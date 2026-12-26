@@ -3131,9 +3131,11 @@ s]*([A-Z0-9-]+)/i);
   };
 })();
 </script>
+
 <script id="ATB_SPECTATOR_BLOCK_JS">
 (function () {
-  const MSG = 'ጨዋታው ጀምሯል! ይህ ዙር እስኪያልቅ ወደዚህ መደብ መግባት አይቻልም።';
+  const MSG = 'ጨዋታው ጀምሯል! ካርድ መምረጥ አይቻልም — ጨዋታውን መከታተል ብቻ ይችላሉ።';
+  const liveStakes = new Map(); // stake -> boolean
 
   function notifyBlocked(msg) {
     if (typeof window.showToast === 'function') {
@@ -3145,78 +3147,149 @@ s]*([A-Z0-9-]+)/i);
     try { alert(msg); } catch (_) {}
   }
 
-  function isStakeLiveInUI(stake) {
-    // Check visible stake cards/rows if they expose status/calling text
-    const stakeScreen = document.getElementById('screen-stake');
-    if (stakeScreen) {
-      const nodes = stakeScreen.querySelectorAll('[data-stake], .stake-card, .stake-item, button');
-      for (const el of nodes) {
-        const oc = el.getAttribute('onclick') || '';
-        const ds = el.getAttribute('data-stake') || el.dataset?.stake || '';
-        const matchesStake = !stake || String(ds) === String(stake) || new RegExp('selectStake\s*\(\s*' + stake + '\s*\)').test(oc);
-        if (matchesStake) {
-          const t = (el.textContent || '').toLowerCase();
-          if (/calling|live|in progress|playing|ጀምሯል|በሂደት/.test(t)) return true;
-        }
+  function recordRoomStatus(obj) {
+    if (!obj || typeof obj !== 'object') return;
+    const stake = Number(obj.stake || obj.bet || obj.roomStake || 0) || null;
+    const status = String(obj.status || obj.phase || obj.state || '').toLowerCase();
+    const calling = Boolean(
+      obj.calling ||
+      obj.inProgress ||
+      obj.isCalling ||
+      (Array.isArray(obj.calledNumbers) && obj.calledNumbers.length > 0) ||
+      (Number(obj.calledCount || 0) > 0)
+    );
+    const isLive = calling || /playing|calling|live|started|in_progress|in-progress/.test(status);
+
+    if (stake) {
+      liveStakes.set(stake, isLive);
+    } else if (isLive) {
+      liveStakes.set(0, true);
+    }
+  }
+
+  function scanPayload(data, depth) {
+    if (!data || depth > 4) return;
+    if (Array.isArray(data)) {
+      for (const item of data) scanPayload(item, depth + 1);
+      return;
+    }
+    if (typeof data === 'object') {
+      recordRoomStatus(data);
+      for (const k of ['rooms', 'stakes', 'room', 'game', 'state', 'payload', 'data']) {
+        if (data[k]) scanPayload(data[k], depth + 1);
       }
     }
+  }
 
-    // Check active game screen state if same room/stake is calling
+  // Track live status via fetch without altering stake selection
+  if (typeof window.fetch === 'function' && !window.fetch._atbCardsWatchTracked) {
+    const origFetch = window.fetch.bind(window);
+    const trackedFetch = async function (...args) {
+      const res = await origFetch(...args);
+      try {
+        res.clone().json().then((j) => scanPayload(j, 0)).catch(() => {});
+      } catch (_) {}
+      return res;
+    };
+    trackedFetch._atbCardsWatchTracked = true;
+    window.fetch = trackedFetch;
+  }
+
+  // Track live status via WebSocket without altering stake selection
+  if (typeof window.WebSocket === 'function' && !window.WebSocket._atbCardsWatchTracked) {
+    const OrigWS = window.WebSocket;
+    function TrackedWS(url, protocols) {
+      const ws = protocols ? new OrigWS(url, protocols) : new OrigWS(url);
+      ws.addEventListener('message', (ev) => {
+        try {
+          const raw = String(ev.data || '');
+          const jsonPart = raw.replace(/^d+/, '');
+          scanPayload(JSON.parse(jsonPart), 0);
+        } catch (_) {}
+      });
+      return ws;
+    }
+    TrackedWS.prototype = OrigWS.prototype;
+    TrackedWS._atbCardsWatchTracked = true;
+    window.WebSocket = TrackedWS;
+  }
+
+  function isStakeLiveForCards(stake) {
+    const n = Number(stake || 0);
+    if (n && liveStakes.has(n)) return Boolean(liveStakes.get(n));
+    if (liveStakes.get(0)) return true;
+
     const g = document.getElementById('screen-game');
-    if (g) {
+    if (g && !g.classList.contains('hidden')) {
       const txt = g.textContent || '';
       const m = txt.match(/Calleds*[:
 s]*([0-9]+)/i);
       const calledCount = m ? Number(m[1]) : 0;
-      const gameStakeMatch = txt.match(/Bets*[:
+      const betMatch = txt.match(/Bets*[:
 s]*([0-9]+)/i);
-      const gameStake = gameStakeMatch ? Number(gameStakeMatch[1]) : null;
-      if (calledCount > 0 && (!stake || !gameStake || Number(stake) === gameStake)) {
-        if (window.gameState && (window.gameState.inProgress || window.gameState.calling || window.gameState.status === 'playing')) {
-          return true;
-        }
-        if (/ጨዋታው ጀምሯል|calling|in progress/i.test(txt)) return true;
-      }
+      const gameStake = betMatch ? Number(betMatch[1]) : null;
+      if (calledCount > 0 && (!n || !gameStake || n === gameStake)) return true;
     }
 
     if (window.gameState && (window.gameState.inProgress || window.gameState.calling || window.gameState.status === 'playing')) {
-      if (!stake || !window.gameState.stake || Number(window.gameState.stake) === Number(stake)) {
-        return true;
-      }
+      if (!n || !window.gameState.stake || n === Number(window.gameState.stake)) return true;
     }
     return false;
   }
 
-  // Capture-phase guard on stake buttons: block entering card selection when live game already started
-  document.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest('button, [onclick*="selectStake"]');
-    if (!btn) return;
-    const oc = btn.getAttribute('onclick') || '';
-    const m = oc.match(/selectStakes*(s*(d+)s*)/i);
-    if (!m && !btn.closest('#screen-stake')) return;
-    const stake = m ? Number(m[1]) : null;
+  function ensureWatchBanner(cardsScreen, stake) {
+    let banner = document.getElementById('atb-watch-only-banner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'atb-watch-only-banner';
+      banner.style.cssText =
+        'margin:8px 0;padding:10px 12px;border-radius:10px;font-size:12px;font-weight:700;' +
+        'background:rgba(2,26,36,0.88);color:#fde047;border:1px solid rgba(250,204,21,0.45);' +
+        'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+      const msgSpan = document.createElement('span');
+      msgSpan.textContent = MSG;
+      const watchBtn = document.createElement('button');
+      watchBtn.type = 'button';
+      watchBtn.textContent = '👁 ጨዋታውን ተከታተል';
+      watchBtn.style.cssText =
+        'padding:6px 10px;border:0;border-radius:8px;background:#facc15;color:#0b2c36;font-weight:800;cursor:pointer;white-space:nowrap;';
+      watchBtn.addEventListener('click', () => {
+        const gameScreen = document.getElementById('screen-game');
+        if (gameScreen) {
+          cardsScreen.classList.add('hidden');
+          gameScreen.classList.remove('hidden');
+        }
+      });
+      banner.appendChild(msgSpan);
+      banner.appendChild(watchBtn);
+      cardsScreen.prepend(banner);
+    }
+  }
 
-    if (isStakeLiveInUI(stake)) {
+  // Block card picking inside screen-cards only when that stake's live game has started
+  document.addEventListener('click', (e) => {
+    const cardsScreen = document.getElementById('screen-cards');
+    if (!cardsScreen || cardsScreen.classList.contains('hidden')) return;
+
+    const target = e.target && e.target.closest('button, .card-btn, [data-card]');
+    if (!target || !cardsScreen.contains(target)) return;
+
+    // Allow Back / Rules / Watch buttons to keep working
+    const label = (target.textContent || '').trim();
+    if (/back|ተመለስ|rules|ተከታተል|watch/i.test(label) || target.id === 'atb-watch-only-banner') return;
+
+    const betMatch = (cardsScreen.textContent || '').match(/መደብs*[:
+s]*([0-9]+)/);
+    const stake = betMatch ? Number(betMatch[1]) : null;
+
+    if (isStakeLiveForCards(stake)) {
       e.preventDefault();
       e.stopPropagation();
       if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      ensureWatchBanner(cardsScreen, stake);
       notifyBlocked(MSG);
     }
   }, true);
-
-  // Also guard direct window.selectStake calls if present
-  if (typeof window.selectStake === 'function' && !window.selectStake._atbBlocked) {
-    const origSelectStake = window.selectStake.bind(window);
-    const guarded = function (stake) {
-      if (isStakeLiveInUI(stake)) {
-        notifyBlocked(MSG);
-        return false;
-      }
-      return origSelectStake(stake);
-    };
-    guarded._atbBlocked = true;
-    window.selectStake = guarded;
-  }
 })();
 </script>
 </body>
