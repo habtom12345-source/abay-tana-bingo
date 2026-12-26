@@ -3053,5 +3053,50 @@ s]*([A-Z0-9-]+)/i);
   }, 1200);
 })();
 </script>
+<script id="ATB_NO_CLICK_TONE">
+(function () {
+  // 1) Silence AudioContext oscillators/tones on click or startup
+  const OrigCtx = window.AudioContext || window.webkitAudioContext;
+  if (OrigCtx && !OrigCtx._atbSilenced) {
+    function SilentAudioContext() {
+      const ctx = new OrigCtx();
+      const origOsc = ctx.createOscillator.bind(ctx);
+      ctx.createOscillator = function () {
+        const osc = origOsc();
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        try { osc.disconnect(); } catch (_) {}
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        return osc;
+      };
+      return ctx;
+    }
+    SilentAudioContext._atbSilenced = true;
+    window.AudioContext = SilentAudioContext;
+    if (window.webkitAudioContext) window.webkitAudioContext = SilentAudioContext;
+  }
+
+  // 2) Mute <audio> click/tone elements except speechSynthesis
+  function muteAudioElements() {
+    document.querySelectorAll('audio').forEach((el) => {
+      try {
+        el.muted = true;
+        el.volume = 0;
+        el.pause();
+      } catch (_) {}
+    });
+  }
+  muteAudioElements();
+  setInterval(muteAudioElements, 1500);
+
+  // 3) Neutralize common tone/beep/click sound helpers if present
+  for (const name of ['playTone', 'playBeep', 'playClick', 'playClickSound', 'playChime', 'playSound', 'beep']) {
+    if (typeof window[name] === 'function') {
+      window[name] = function () {};
+    }
+  }
+})();
+</script>
 </body>
 </html>
