@@ -2493,33 +2493,36 @@ async function pollServerPhone() {
 </script>
 
 
+
 <script id="ATB_LIVE_GAME_BAL_ONLY">
 (function () {
-  function extractNum(txt) {
-    if (!txt) return null;
-    const m = String(txt).replace(/,/g, '').match(/[0-9]+(?:.[0-9]+)?/);
+  function parseNum(raw) {
+    if (raw === null || raw === undefined) return null;
+    const m = String(raw).replace(/,/g, '').match(/[0-9]+(?:.[0-9]+)?/);
     if (!m) return null;
     const n = Number(m[0]);
     return Number.isFinite(n) ? n : null;
   }
 
   function getBalanceValue() {
-    const els = document.querySelectorAll('#screen-wallet *, #screen-profile *');
-    for (const el of els) {
-      if (el.children.length === 0) {
-        const t = (el.textContent || '').trim();
-        if (/^[0-9]+(?:.[0-9]+)?s*ብር$/.test(t)) {
-          return extractNum(t);
-        }
-      }
-    }
-    const keys = Object.keys(window);
-    for (const k of keys) {
-      if (/bal/i.test(k) && (typeof window[k] === 'number' || typeof window[k] === 'string')) {
-        const n = extractNum(window[k]);
+    for (const id of ['wallet-bal', 'prof-bal', 'pick-bal-display']) {
+      const el = document.getElementById(id);
+      if (el && el.textContent) {
+        const n = parseNum(el.textContent);
         if (n !== null) return n;
       }
     }
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        const v = localStorage.getItem(k);
+        if (!v || !v.trim().startsWith('{')) continue;
+        const obj = JSON.parse(v);
+        if (obj && typeof obj.balance === 'number' && Number.isFinite(obj.balance)) {
+          return obj.balance;
+        }
+      }
+    } catch (_) {}
     return null;
   }
 
@@ -2534,10 +2537,7 @@ async function pollServerPhone() {
     }
 
     const bal = getBalanceValue();
-    const target =
-      gameScreen.querySelector('.game-stats, .stats-row, .hud-row, .top-stats, .game-top') ||
-      gameScreen.firstElementChild;
-
+    const target = gameScreen.firstElementChild;
     if (!target || !target.parentNode) return;
 
     if (!pill) {
@@ -2555,7 +2555,10 @@ async function pollServerPhone() {
   }
 
   setInterval(renderGameBalance, 1500);
-  document.addEventListener('click', () => setTimeout(renderGameBalance, 150), true);
+  document.addEventListener('click', () => {
+    setTimeout(renderGameBalance, 120);
+    setTimeout(renderGameBalance, 600);
+  }, true);
   setTimeout(renderGameBalance, 250);
 })();
 </script>
