@@ -296,6 +296,53 @@
     to { transform: rotate(360deg); }
   }
 </style>
+<style id="ATB_SHARE_CONTACT_CSS">
+  .atb-share-contact-btn {
+    width: 100%;
+    margin-top: 10px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(250, 204, 21, 0.55);
+    background: rgba(2, 26, 36, 0.85);
+    color: #fde047;
+    font-size: 13.5px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .atb-share-contact-btn.verified {
+    border-color: rgba(34, 197, 94, 0.7);
+    color: #86efac;
+  }
+  .atb-wd-contact-notice {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(127, 29, 29, 0.88);
+    border: 1px solid rgba(248, 113, 113, 0.7);
+    color: #fecaca;
+    font-size: 12.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .atb-wd-contact-notice button {
+    background: #fde047;
+    color: #04202c;
+    border: none;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+</style>
 </head>
 <body>
   <div class="app">
@@ -2763,6 +2810,218 @@ async function pollServerPhone() {
   setInterval(ensureProfileRefreshButton, 1200);
   document.addEventListener('click', () => setTimeout(ensureProfileRefreshButton, 120), true);
   setTimeout(ensureProfileRefreshButton, 250);
+})();
+</script>
+<script id="ATB_SHARE_CONTACT_JS">
+(function () {
+  const CONTACT_KEY = 'atb_contact_shared_v1';
+
+  function normalizePhone(raw) {
+    const digits = String(raw || '').replace(/[^0-9]/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('251') && digits.length >= 12) return digits.slice(0, 12);
+    if (digits.startsWith('0') && digits.length >= 10) return '251' + digits.slice(1, 10);
+    if (digits.length === 9 && (digits.startsWith('9') || digits.startsWith('7'))) return '251' + digits;
+    return digits;
+  }
+
+  function loadContactState() {
+    try {
+      const raw = localStorage.getItem(CONTACT_KEY);
+      if (!raw) return { shared: false, phone: '' };
+      const d = JSON.parse(raw);
+      return { shared: !!d.shared, phone: normalizePhone(d.phone || '') };
+    } catch (_) {
+      return { shared: false, phone: '' };
+    }
+  }
+
+  function saveContactEverywhere(phone) {
+    const norm = normalizePhone(phone);
+    const state = { shared: true, phone: norm, updatedAt: Date.now() };
+    try { localStorage.setItem(CONTACT_KEY, JSON.stringify(state)); } catch (_) {}
+
+    const inputs = Array.from(document.querySelectorAll('input'));
+    for (const inp of inputs) {
+      const id = (inp.id || '').toLowerCase();
+      const ph = (inp.placeholder || '').toLowerCase();
+      const lbl = (inp.closest('div')?.textContent || '').toLowerCase();
+      if (/phone|tel|ስልክ|ቴሌብር/.test(id + ' ' + ph + ' ' + lbl) && norm) {
+        inp.value = norm;
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (k === CONTACT_KEY) continue;
+        const v = localStorage.getItem(k);
+        if (!v || !v.trim().startsWith('{')) continue;
+        const obj = JSON.parse(v);
+        if (obj && ('balance' in obj || 'playerPhone' in obj || 'playerUsername' in obj)) {
+          if (norm) obj.playerPhone = norm;
+          obj.contactShared = true;
+          localStorage.setItem(k, JSON.stringify(obj));
+        }
+      }
+    } catch (_) {}
+
+    if (typeof window.saveState === 'function') {
+      try { window.saveState(); } catch (_) {}
+    }
+    if (typeof socket !== 'undefined' && socket && socket.connected && norm) {
+      try { socket.emit('share_contact_phone', { phone: norm }); } catch (_) {}
+    }
+  }
+
+  function findExistingPhone() {
+    const st = loadContactState();
+    if (st.phone) return st.phone;
+    const inputs = Array.from(document.querySelectorAll('#screen-profile input, #screen-wallet input'));
+    for (const inp of inputs) {
+      const n = normalizePhone(inp.value);
+      if (n.length >= 9) return n;
+    }
+    return '';
+  }
+
+  async function handleShareContactClick(btn) {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    const existingPhone = findExistingPhone();
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Contact በመላክ ላይ...';
+    }
+
+    const finishWithPhone = (phone) => {
+      saveContactEverywhere(phone || existingPhone);
+      updateProfileButtonState();
+      hideWithdrawNotice();
+      if (tg && typeof tg.showAlert === 'function') {
+        tg.showAlert('Contact በተሳካ ሁኔታ ተቀምጧል (ገቢ፣ ወጪ እና ፕሮፋይል ተዘምነዋል)።');
+      }
+    };
+
+    if (tg && typeof tg.requestContact === 'function') {
+      try {
+        tg.requestContact((ok, eventData) => {
+          const sentPhone =
+            (eventData && eventData.responseUnsafe && eventData.responseUnsafe.contact && eventData.responseUnsafe.contact.phone_number) ||
+            existingPhone;
+          if (ok || sentPhone) {
+            finishWithPhone(sentPhone);
+          } else {
+            if (btn) btn.disabled = false;
+            updateProfileButtonState();
+          }
+        });
+        return;
+      } catch (_) {}
+    }
+
+    if (tg && typeof tg.sendData === 'function') {
+      try { tg.sendData(JSON.stringify({ action: 'request_contact' })); } catch (_) {}
+    }
+    if (existingPhone) {
+      finishWithPhone(existingPhone);
+    } else {
+      const manual = window.prompt('የስልክ ቁጥር ያስገቡ (ለምሳሌ 2519...):', '');
+      if (manual && normalizePhone(manual).length >= 9) {
+        finishWithPhone(manual);
+      } else {
+        if (btn) btn.disabled = false;
+        updateProfileButtonState();
+      }
+    }
+  }
+
+  function updateProfileButtonState() {
+    const p = document.getElementById('screen-profile');
+    if (!p) return;
+    let btn = document.getElementById('atb-share-contact-btn');
+
+    if (!btn) {
+      const saveBtn = Array.from(p.querySelectorAll('button')).find((b) =>
+        /መረጃ አስቀምጥ|save/i.test(b.textContent || '')
+      );
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'atb-share-contact-btn';
+      btn.className = 'atb-share-contact-btn';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        handleShareContactClick(btn);
+      });
+      if (saveBtn && saveBtn.parentNode) {
+        saveBtn.parentNode.insertBefore(btn, saveBtn.nextSibling);
+      } else {
+        p.appendChild(btn);
+      }
+    }
+
+    const st = loadContactState();
+    btn.disabled = false;
+    btn.classList.toggle('verified', st.shared);
+    btn.textContent = st.shared
+      ? '✅ Share Contact ተረጋግጧል (' + (st.phone || 'Saved') + ')'
+      : '📱 Share Contact';
+  }
+
+  function showWithdrawNotice() {
+    const w = document.getElementById('screen-wallet');
+    if (!w) return;
+    let notice = document.getElementById('atb-wd-contact-notice');
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.id = 'atb-wd-contact-notice';
+      notice.className = 'atb-wd-contact-notice';
+      notice.innerHTML =
+        '<span>⚠️ ወጪ ለማድረግ መጀመሪያ ከፕሮፋይል ላይ <b>Share Contact</b> ይጫኑ።</span>' +
+        '<button type="button" id="atb-go-profile-contact">Share Contact</button>';
+      w.appendChild(notice);
+      notice.querySelector('#atb-go-profile-contact').addEventListener('click', () => {
+        const profTab = Array.from(document.querySelectorAll('button, [onclick*="profile"], [onclick*="Profile"]')).find((el) =>
+          /profile|መገለጫ/i.test(el.textContent || el.getAttribute('onclick') || '')
+        );
+        if (profTab) profTab.click();
+        setTimeout(() => {
+          const sc = document.getElementById('atb-share-contact-btn');
+          if (sc) sc.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 250);
+      });
+    }
+    notice.style.display = 'flex';
+  }
+
+  function hideWithdrawNotice() {
+    const notice = document.getElementById('atb-wd-contact-notice');
+    if (notice) notice.style.display = 'none';
+  }
+
+  document.addEventListener('click', (e) => {
+    const target = e.target && e.target.closest('button');
+    if (!target || target.id === 'atb-share-contact-btn' || target.id === 'atb-go-profile-contact') return;
+    const txt = (target.textContent || '').trim();
+    const isWithdrawSubmit = /ወጪ አድርግ|withdraw/i.test(txt) && !/^s*↑?s*ወጪs*(Withdraw)s*$/i.test(txt);
+    if (!isWithdrawSubmit) return;
+
+    const st = loadContactState();
+    if (!st.shared) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      showWithdrawNotice();
+    } else {
+      hideWithdrawNotice();
+    }
+  }, true);
+
+  setInterval(updateProfileButtonState, 1500);
+  document.addEventListener('click', () => setTimeout(updateProfileButtonState, 120), true);
+  setTimeout(updateProfileButtonState, 250);
 })();
 </script>
 </body>
