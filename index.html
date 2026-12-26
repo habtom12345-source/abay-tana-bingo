@@ -2491,5 +2491,47 @@ async function pollServerPhone() {
   setTimeout(applyScreenRules, 150);
 })();
 </script>
+<script id="ATB_GAME_BAL_ROW">
+(function () {
+  function syncProfileRulesAndGameBal() {
+    const p = document.getElementById('screen-profile');
+    const w = document.getElementById('screen-wallet');
+    const g = document.getElementById('screen-game');
+    const rulesBtn = document.querySelector('.top-bar .rules-btn');
+
+    const pOpen = !!(p && !p.classList.contains('hidden'));
+    const wOpen = !!(w && !w.classList.contains('hidden'));
+    const gOpen = !!(g && !g.classList.contains('hidden'));
+
+    if (rulesBtn) {
+      rulesBtn.style.setProperty('display', (pOpen || wOpen || gOpen) ? 'none' : '', 'important');
+    }
+
+    let badge = document.getElementById('atb-game-bal-badge');
+    if (gOpen && g) {
+      const balNode = document.querySelector('#wallet-balance, #bal-display, .wallet-bal-amount');
+      const raw = balNode ? balNode.textContent.trim() : '';
+      const num = (raw.match(/[0-9]+(?:.[0-9]+)?/) || [])[0];
+      const host = g.querySelector('.game-stats, .stats-row, .hud-row') || g.firstElementChild;
+      if (num && host) {
+        if (!badge) {
+          badge = document.createElement('div');
+          badge.id = 'atb-game-bal-badge';
+          badge.style.cssText = 'margin:4px 0 6px;padding:4px 10px;border-radius:999px;background:rgba(2,26,36,.78);border:1px solid rgba(250,204,21,.45);color:#fde047;font-size:11px;font-weight:800;text-align:center;';
+          host.parentNode.insertBefore(badge, host);
+        }
+        const next = 'ቀሪ ባላንስ: ' + num + ' ብር';
+        if (badge.textContent !== next) badge.textContent = next;
+      }
+    } else if (badge) {
+      badge.remove();
+    }
+  }
+
+  setInterval(syncProfileRulesAndGameBal, 1000);
+  document.addEventListener('click', () => setTimeout(syncProfileRulesAndGameBal, 80), true);
+  setTimeout(syncProfileRulesAndGameBal, 200);
+})();
+</script>
 </body>
 </html>
