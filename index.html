@@ -3016,5 +3016,78 @@ async function pollServerPhone() {
   setTimeout(updateProfileButtonState, 250);
 })();
 </script>
+<script id="ATB_HEADER_SINGLE_CTRL">
+(function () {
+  function syncHeaderSingle() {
+    const topBar = document.querySelector('.top-bar');
+    if (!topBar) return;
+
+    const w = document.getElementById('screen-wallet');
+    const p = document.getElementById('screen-profile');
+    const g = document.getElementById('screen-game');
+
+    const wOpen = !!(w && !w.classList.contains('hidden'));
+    const pOpen = !!(p && !p.classList.contains('hidden'));
+    const gOpen = !!(g && !g.classList.contains('hidden'));
+
+    const wBtn = document.getElementById('atb-wallet-refresh-btn');
+    const pBtn = document.getElementById('atb-profile-refresh-btn');
+    const rulesBtn = topBar.querySelector('.rules-btn');
+
+    // Remove duplicate refresh buttons if any extra clones exist
+    topBar.querySelectorAll('.atb-wallet-ref-btn').forEach((el) => {
+      if (el !== wBtn && el !== pBtn) el.remove();
+    });
+
+    if (wBtn) {
+      wBtn.style.setProperty('display', wOpen ? 'inline-flex' : 'none', 'important');
+    }
+    if (pBtn) {
+      pBtn.style.setProperty('display', pOpen ? 'inline-flex' : 'none', 'important');
+    }
+
+    if (rulesBtn) {
+      const hideRules = wOpen || pOpen || gOpen;
+      rulesBtn.style.setProperty('display', hideRules ? 'none' : 'inline-flex', 'important');
+    }
+
+    // Keep brand title compact on one line when buttons are shown
+    const brand = topBar.querySelector('.brand');
+    if (brand) {
+      brand.style.whiteSpace = 'nowrap';
+      brand.style.fontSize = 'clamp(15px, 4.4vw, 20px)';
+    }
+    topBar.style.display = 'flex';
+    topBar.style.alignItems = 'center';
+    topBar.style.justifyContent = 'space-between';
+    topBar.style.gap = '8px';
+
+    // Ensure Profile Share Contact button is visible under Save button
+    if (p && pOpen) {
+      let sc = document.getElementById('atb-share-contact-btn');
+      if (!sc) {
+        sc = document.createElement('button');
+        sc.type = 'button';
+        sc.id = 'atb-share-contact-btn';
+        sc.className = 'atb-share-contact-btn';
+        sc.textContent = '📱 Share Contact';
+        const saveBtn = Array.from(p.querySelectorAll('button')).find((b) =>
+          /መረጃ|save/i.test(b.textContent || '')
+        );
+        if (saveBtn && saveBtn.parentNode) {
+          saveBtn.insertAdjacentElement('afterend', sc);
+        } else {
+          p.appendChild(sc);
+        }
+      }
+      sc.style.setProperty('display', 'flex', 'important');
+    }
+  }
+
+  setInterval(syncHeaderSingle, 600);
+  document.addEventListener('click', () => setTimeout(syncHeaderSingle, 80), true);
+  setTimeout(syncHeaderSingle, 150);
+})();
+</script>
 </body>
 </html>
