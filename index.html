@@ -249,19 +249,6 @@
   }
 </style>
 
-<style id="ATB_STATIC_LAYOUT_FIX">
-  .atb-spectator-banner {
-    background: rgba(250, 204, 21, 0.16);
-    border: 1px solid #facc15;
-    color: #fef08a;
-    border-radius: 10px;
-    padding: 8px 12px;
-    margin: 8px 0;
-    font-size: 12px;
-    font-weight: 800;
-    text-align: center;
-  }
-</style>
 </head>
 <body>
   <div class="app">
@@ -465,7 +452,7 @@
       <div class="profile-card">
         <label class="field-lbl">ሙሉ ስም</label><input type="text" id="prof-fullname" class="amt-input" value="ተጫዋች" />
         <label class="field-lbl">Username</label><input type="text" id="prof-username" class="amt-input" value="@new_player" />
-        <label class="field-lbl">ስልክ ቁጥር / ቴሌብር</label><input type="tel" id="prof-phone" class="amt-input" value="" placeholder="" />
+        <label class="field-lbl">ስልክ ቁጥር / ቴሌብር</label><input type="tel" id="prof-phone" class="amt-input" value="" placeholder="09XXXXXXXX" />
         <button class="btn btn-primary" style="width:100%;" onclick="saveProfile()">መረጃ አስቀምጥ</button>
         <div class="status-note" id="profile-status"></div>
       </div>
@@ -496,7 +483,7 @@
     let drawn = new Set(), drawnOrder = [], playerBoards = [];
     let pickCountdownTimer = null, winnerRedirectTimer = null, pickTimeLeft = PICK_COUNTDOWN_SECONDS;
     let gameOver = false, isMuted = false, serverDrivenRoom = false, historyFilter = "all";
-    let playerFullName = "ተጫዋች", playerPhone = "", playerUsername = "@new_player";
+    let playerFullName = "ተጫዋች", playerPhone = "0912911839", playerUsername = "@new_player";
     let gameRecords = [], transactions = [], socket = null;
 
     const calculateDerash = (cardsCount, b) => Number((cardsCount * b * DERASH_RATE).toFixed(2));
@@ -698,7 +685,7 @@
         ? filtered.map(({ r, i }) => `
           <div class="game-hist-card" onclick="openHistoryDetail(${i})">
             <div class="game-hist-top"><div><div class="game-id-title">Game ${r.gameId}</div><div class="game-dt">📅 ${r.dateTime || ""}</div></div><span class="${r.status==='won'?'badge-won':'badge-lost'}">${r.status==='won'?'Won':'Lost'}</span></div>
-            <div class="game-metrics"><div><div class="m-lbl">Stake:</div><div class="m-val">${formatBirr(r.stake)}</div></div><div><div class="m-lbl">Cards:</div><div class="m-val">${r.cards || ''}</div></div><div><div class="m-lbl">Prize:</div><div class="m-val">${formatBirr(r.prize)}</div></div><div><div class="m-lbl">Winners:</div><div class="m-val">${r.winners}</div></div></div>
+            <div class="game-metrics"><div><div class="m-lbl">Stake:</div><div class="m-val">${formatBirr(r.stake)}</div></div><div><div class="m-lbl">Cards:</div><div class="m-val">${r.cards || "-"}</div></div><div><div class="m-lbl">Prize:</div><div class="m-val">${formatBirr(r.prize)}</div></div><div><div class="m-lbl">Winners:</div><div class="m-val">${r.winners}</div></div></div>
             <div class="hist-tap-hint">ዝርዝር ለማየት ይንኩ →</div>
           </div>`).join("")
         : `<div style="opacity:0.8;font-size:12px;">• እስካሁን የተመዘገበ ጨዋታ የለም።</div>`;
@@ -1139,7 +1126,7 @@
 
 <script id="atb-per-user-profile-sync">
 (function() {
-  const ADMIN_PHONE = "";
+  const ADMIN_PHONE = '0912911839';
 
   function getUser() {
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
@@ -2376,81 +2363,6 @@ async function pollServerPhone() {
   setInterval(applyLock, 1200);
 })();
 </script>
-
-
-<script id="ATB_VOICE_ONLY_OVERRIDE">
-(function() {
-  // 1. Disable button click / synth beep tones on UI interactions
-  window.playClickTone = function() {};
-  window.playBeep = function() {};
-  window.playButtonSound = function() {};
-
-  if (window.AudioContext || window.webkitAudioContext) {
-    const OrigCtx = window.AudioContext || window.webkitAudioContext;
-    let allowSingleTone = false;
-    window.__atbAllowSingleTone = function(fn) {
-      allowSingleTone = true;
-      try { return fn(); } finally { allowSingleTone = false; }
-    };
-    window.AudioContext = window.webkitAudioContext = new Proxy(OrigCtx, {
-      construct(target, args) {
-        const ctx = new target(...args);
-        if (!allowSingleTone) {
-          const origCreateOsc = ctx.createOscillator.bind(ctx);
-          ctx.createOscillator = function() {
-            const osc = origCreateOsc();
-            const origStart = osc.start.bind(osc);
-            osc.start = function() {
-              try { osc.disconnect(); } catch (_) {}
-            };
-            return osc;
-          };
-        }
-        return ctx;
-      }
-    });
-  }
-
-  // 2. Female announcer voice helper for number calls & winning announcements
-  function pickFemaleVoice() {
-    if (!('speechSynthesis' in window)) return null;
-    const voices = window.speechSynthesis.getVoices() || [];
-    const preferred = [
-      'Google UK English Female',
-      'Google US English',
-      'Microsoft Zira',
-      'Samantha',
-      'Victoria',
-      'Karen',
-      'female'
-    ];
-    for (const name of preferred) {
-      const match = voices.find(v => (v.name || '').toLowerCase().includes(name.toLowerCase()));
-      if (match) return match;
-    }
-    return voices.find(v => (v.lang || '').toLowerCase().startsWith('am')) || voices[0] || null;
-  }
-
-  window.atbAnnounceFemale = function(message) {
-    if (!message || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(String(message));
-      const voice = pickFemaleVoice();
-      if (voice) utter.voice = voice;
-      utter.pitch = 1.15;
-      utter.rate = 0.98;
-      window.speechSynthesis.speak(utter);
-    } catch (_) {}
-  };
-})();
-</script>
-
-
-
-
-
-
 
 </body>
 </html>
