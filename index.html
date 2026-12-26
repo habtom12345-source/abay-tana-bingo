@@ -2634,224 +2634,46 @@ async function pollServerPhone() {
   setTimeout(renderGameBalance, 250);
 })();
 </script>
-<script id="ATB_WALLET_REF_JS">
-(function () {
-  let busy = false;
 
-  async function triggerWalletRefresh(btn) {
-    if (busy) return;
-    busy = true;
-    if (btn) btn.classList.add('spinning');
 
-    try {
-      for (const fn of ['refreshWallet', 'loadWallet', 'fetchWallet', 'loadWalletHistory', 'syncBalance', 'saveState']) {
-        if (typeof window[fn] === 'function') {
-          try { await window[fn](); } catch (_) {}
-        }
-      }
 
-      if (typeof socket !== 'undefined' && socket && socket.connected) {
-        try { socket.emit('get_wallet'); } catch (_) {}
-        try { socket.emit('request_balance'); } catch (_) {}
-      }
 
-      const userId =
-        window.telegramUserId ||
-        (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe &&
-          window.Telegram.WebApp.initDataUnsafe.user && window.Telegram.WebApp.initDataUnsafe.user.id) ||
-        '';
-
-      if (userId) {
-        const urls = ['/api/wallet/' + encodeURIComponent(userId), '/api/balance/' + encodeURIComponent(userId)];
-        for (const u of urls) {
-          try {
-            const r = await fetch(u, { cache: 'no-store' });
-            if (!r.ok) continue;
-            const d = await r.json();
-            const bal = (d && (typeof d.balance === 'number' ? d.balance : (d.user && d.user.balance)));
-            if (typeof bal === 'number' && Number.isFinite(bal)) {
-              const wb = document.getElementById('wallet-bal');
-              const pb = document.getElementById('prof-bal');
-              const formatted = bal.toFixed(2) + ' ብር';
-              if (wb) wb.textContent = formatted;
-              if (pb) pb.textContent = formatted;
-              break;
-            }
-          } catch (_) {}
-        }
-      }
-    } finally {
-      setTimeout(() => {
-        if (btn) btn.classList.remove('spinning');
-        busy = false;
-      }, 650);
-    }
-  }
-
-  function ensureWalletRefreshButton() {
-    const w = document.getElementById('screen-wallet');
-    if (!w) return;
-    const isOpen = !w.classList.contains('hidden');
-    let btn = document.getElementById('atb-wallet-refresh-btn');
-
-    if (!isOpen) {
-      if (btn) 
-      return;
-    }
-
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.type = 'button';
-      btn.id = 'atb-wallet-refresh-btn';
-      btn.className = 'atb-wallet-ref-btn';
-      btn.innerHTML = '<span class="atb-ref-ico">↻</span><span>Refresh</span>';
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        triggerWalletRefresh(btn);
-      });
-
-      const topBar = document.querySelector('.top-bar');
-      if (topBar) {
-        topBar.appendChild(btn);
-      } else {
-        w.prepend(btn);
-      }
-    }
-    
-  }
-
-  setInterval(ensureWalletRefreshButton, 1200);
-  document.addEventListener('click', () => setTimeout(ensureWalletRefreshButton, 120), true);
-  setTimeout(ensureWalletRefreshButton, 250);
-})();
-</script>
-<script id="ATB_PROFILE_REF_JS">
-(function () {
-  let busy = false;
-
-  async function triggerProfileRefresh(btn) {
-    if (busy) return;
-    busy = true;
-    if (btn) btn.classList.add('spinning');
-
-    try {
-      for (const fn of ['refreshProfile', 'loadProfile', 'refreshWallet', 'loadWallet', 'loadHistory', 'fetchHistory', 'syncBalance', 'saveState']) {
-        if (typeof window[fn] === 'function') {
-          try { await window[fn](); } catch (_) {}
-        }
-      }
-
-      if (typeof socket !== 'undefined' && socket && socket.connected) {
-        try { socket.emit('get_profile'); } catch (_) {}
-        try { socket.emit('get_wallet'); } catch (_) {}
-      }
-
-      const userId =
-        window.telegramUserId ||
-        (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe &&
-          window.Telegram.WebApp.initDataUnsafe.user && window.Telegram.WebApp.initDataUnsafe.user.id) ||
-        '';
-
-      if (userId) {
-        const urls = ['/api/profile/' + encodeURIComponent(userId), '/api/wallet/' + encodeURIComponent(userId)];
-        for (const u of urls) {
-          try {
-            const r = await fetch(u, { cache: 'no-store' });
-            if (!r.ok) continue;
-            const d = await r.json();
-            const bal = d && (typeof d.balance === 'number' ? d.balance : (d.user && d.user.balance));
-            if (typeof bal === 'number' && Number.isFinite(bal)) {
-              const formatted = bal.toFixed(2) + ' ብር';
-              const pb = document.getElementById('prof-bal');
-              const wb = document.getElementById('wallet-bal');
-              if (pb) pb.textContent = formatted;
-              if (wb) wb.textContent = formatted;
-              break;
-            }
-          } catch (_) {}
-        }
-      }
-    } finally {
-      setTimeout(() => {
-        if (btn) btn.classList.remove('spinning');
-        busy = false;
-      }, 650);
-    }
-  }
-
-  function ensureProfileRefreshButton() {
-    const p = document.getElementById('screen-profile');
-    const topBar = document.querySelector('.top-bar');
-    if (!p || !topBar) return;
-
-    const isOpen = !p.classList.contains('hidden');
-    let btn = document.getElementById('atb-profile-refresh-btn');
-
-    if (!isOpen) {
-      if (btn) 
-      return;
-    }
-
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.type = 'button';
-      btn.id = 'atb-profile-refresh-btn';
-      btn.className = 'atb-wallet-ref-btn';
-      btn.innerHTML = '<span class="atb-ref-ico">↻</span><span>Refresh</span>';
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        triggerProfileRefresh(btn);
-      });
-      topBar.appendChild(btn);
-    }
-    
-  }
-
-  setInterval(ensureProfileRefreshButton, 1200);
-  document.addEventListener('click', () => setTimeout(ensureProfileRefreshButton, 120), true);
-  setTimeout(ensureProfileRefreshButton, 250);
-})();
-</script>
-<script id="ATB_SHARE_CONTACT_JS">
+<script id="ATB_FINAL_HEADER_CONTACT_FIX">
 (function () {
   const CONTACT_KEY = 'atb_contact_shared_v1';
+  let busyRef = false;
+  let rafId = null;
 
-  function normalizePhone(raw) {
-    const digits = String(raw || '').replace(/[^0-9]/g, '');
-    if (!digits) return '';
-    if (digits.startsWith('251') && digits.length >= 12) return digits.slice(0, 12);
-    if (digits.startsWith('0') && digits.length >= 10) return '251' + digits.slice(1, 10);
-    if (digits.length === 9 && (digits.startsWith('9') || digits.startsWith('7'))) return '251' + digits;
-    return digits;
+  function normPhone(raw) {
+    const d = String(raw || '').replace(/[^0-9]/g, '');
+    if (!d) return '';
+    if (d.startsWith('251') && d.length >= 12) return d.slice(0, 12);
+    if (d.startsWith('0') && d.length >= 10) return '251' + d.slice(1, 10);
+    if (d.length === 9 && (d.startsWith('9') || d.startsWith('7'))) return '251' + d;
+    return d;
   }
 
-  function loadContactState() {
+  function getContactState() {
     try {
-      const raw = localStorage.getItem(CONTACT_KEY);
-      if (!raw) return { shared: false, phone: '' };
-      const d = JSON.parse(raw);
-      return { shared: !!d.shared, phone: normalizePhone(d.phone || '') };
+      const o = JSON.parse(localStorage.getItem(CONTACT_KEY) || '{}');
+      return { shared: !!o.shared, phone: normPhone(o.phone || '') };
     } catch (_) {
       return { shared: false, phone: '' };
     }
   }
 
   function saveContactEverywhere(phone) {
-    const norm = normalizePhone(phone);
-    const state = { shared: true, phone: norm, updatedAt: Date.now() };
-    try { localStorage.setItem(CONTACT_KEY, JSON.stringify(state)); } catch (_) {}
+    const p = normPhone(phone);
+    try { localStorage.setItem(CONTACT_KEY, JSON.stringify({ shared: true, phone: p, ts: Date.now() })); } catch (_) {}
 
-    const inputs = Array.from(document.querySelectorAll('input'));
-    for (const inp of inputs) {
-      const id = (inp.id || '').toLowerCase();
-      const ph = (inp.placeholder || '').toLowerCase();
-      const lbl = (inp.closest('div')?.textContent || '').toLowerCase();
-      if (/phone|tel|ስልክ|ቴሌብር/.test(id + ' ' + ph + ' ' + lbl) && norm) {
-        inp.value = norm;
+    document.querySelectorAll('input').forEach((inp) => {
+      const meta = ((inp.id || '') + ' ' + (inp.placeholder || '') + ' ' + (inp.closest('div')?.textContent || '')).toLowerCase();
+      if (/phone|tel|ስልክ|ቴሌብር/.test(meta) && p) {
+        inp.value = p;
         inp.dispatchEvent(new Event('input', { bubbles: true }));
         inp.dispatchEvent(new Event('change', { bubbles: true }));
       }
-    }
+    });
 
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -2861,197 +2683,210 @@ async function pollServerPhone() {
         if (!v || !v.trim().startsWith('{')) continue;
         const obj = JSON.parse(v);
         if (obj && ('balance' in obj || 'playerPhone' in obj || 'playerUsername' in obj)) {
-          if (norm) obj.playerPhone = norm;
+          if (p) obj.playerPhone = p;
           obj.contactShared = true;
           localStorage.setItem(k, JSON.stringify(obj));
         }
       }
     } catch (_) {}
 
-    if (typeof window.saveState === 'function') {
-      try { window.saveState(); } catch (_) {}
-    }
-    if (typeof socket !== 'undefined' && socket && socket.connected && norm) {
-      try { socket.emit('share_contact_phone', { phone: norm }); } catch (_) {}
+    if (typeof window.saveState === 'function') { try { window.saveState(); } catch (_) {} }
+    if (typeof socket !== 'undefined' && socket && socket.connected && p) {
+      try { socket.emit('share_contact_phone', { phone: p }); } catch (_) {}
     }
   }
 
-  function findExistingPhone() {
-    const st = loadContactState();
-    if (st.phone) return st.phone;
-    const inputs = Array.from(document.querySelectorAll('#screen-profile input, #screen-wallet input'));
-    for (const inp of inputs) {
-      const n = normalizePhone(inp.value);
-      if (n.length >= 9) return n;
-    }
-    return '';
-  }
-
-  async function handleShareContactClick(btn) {
-    const tg = window.Telegram && window.Telegram.WebApp;
-    const existingPhone = findExistingPhone();
-
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = '⏳ Contact በመላክ ላይ...';
-    }
-
-    const finishWithPhone = (phone) => {
-      saveContactEverywhere(phone || existingPhone);
-      updateProfileButtonState();
-      hideWithdrawNotice();
-      if (tg && typeof tg.showAlert === 'function') {
-        tg.showAlert('Contact በተሳካ ሁኔታ ተቀምጧል (ገቢ፣ ወጪ እና ፕሮፋይል ተዘምነዋል)።');
+  async function runRefresh(btn) {
+    if (busyRef) return;
+    busyRef = true;
+    if (btn) btn.classList.add('spinning');
+    try {
+      for (const fn of ['refreshWallet', 'loadWallet', 'refreshProfile', 'loadProfile', 'loadHistory', 'syncBalance', 'saveState']) {
+        if (typeof window[fn] === 'function') { try { await window[fn](); } catch (_) {} }
       }
-    };
-
-    if (tg && typeof tg.requestContact === 'function') {
-      try {
-        tg.requestContact((ok, eventData) => {
-          const sentPhone =
-            (eventData && eventData.responseUnsafe && eventData.responseUnsafe.contact && eventData.responseUnsafe.contact.phone_number) ||
-            existingPhone;
-          if (ok || sentPhone) {
-            finishWithPhone(sentPhone);
-          } else {
-            if (btn) btn.disabled = false;
-            updateProfileButtonState();
-          }
-        });
-        return;
-      } catch (_) {}
-    }
-
-    if (tg && typeof tg.sendData === 'function') {
-      try { tg.sendData(JSON.stringify({ action: 'request_contact' })); } catch (_) {}
-    }
-    if (existingPhone) {
-      finishWithPhone(existingPhone);
-    } else {
-      const manual = window.prompt('የስልክ ቁጥር ያስገቡ (ለምሳሌ 2519...):', '');
-      if (manual && normalizePhone(manual).length >= 9) {
-        finishWithPhone(manual);
-      } else {
-        if (btn) btn.disabled = false;
-        updateProfileButtonState();
+      if (typeof socket !== 'undefined' && socket && socket.connected) {
+        try { socket.emit('get_wallet'); } catch (_) {}
+        try { socket.emit('get_profile'); } catch (_) {}
       }
+      const uid =
+        window.telegramUserId ||
+        (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe &&
+          window.Telegram.WebApp.initDataUnsafe.user && window.Telegram.WebApp.initDataUnsafe.user.id) || '';
+      if (uid) {
+        for (const u of ['/api/wallet/' + encodeURIComponent(uid), '/api/profile/' + encodeURIComponent(uid)]) {
+          try {
+            const r = await fetch(u, { cache: 'no-store' });
+            if (!r.ok) continue;
+            const d = await r.json();
+            const bal = d && (typeof d.balance === 'number' ? d.balance : (d.user && d.user.balance));
+            if (typeof bal === 'number' && Number.isFinite(bal)) {
+              const fmt = bal.toFixed(2) + ' ብር';
+              const wb = document.getElementById('wallet-bal');
+              const pb = document.getElementById('prof-bal');
+              if (wb && wb.textContent !== fmt) wb.textContent = fmt;
+              if (pb && pb.textContent !== fmt) pb.textContent = fmt;
+              break;
+            }
+          } catch (_) {}
+        }
+      }
+    } finally {
+      setTimeout(() => {
+        if (btn) btn.classList.remove('spinning');
+        busyRef = false;
+      }, 600);
     }
   }
 
-  function updateProfileButtonState() {
-    const p = document.getElementById('screen-profile');
-    if (!p) return;
-    const isOpen = !p.classList.contains('hidden');
-    let btn = document.getElementById('atb-share-contact-btn');
-
-    if (!isOpen) {
-      if (btn && btn.style.display !== 'none') btn.style.display = 'none';
-      return;
-    }
-
+  function ensureHeaderBtn(id, mode, topBar) {
+    let btn = document.getElementById(id);
     if (!btn) {
-      const saveBtn =
-        p.querySelector('button[onclick*="saveProfile"], button.save-btn') ||
-        Array.from(p.querySelectorAll('button')).find((b) => /መረጃ|save/i.test(b.textContent || ''));
       btn = document.createElement('button');
       btn.type = 'button';
-      btn.id = 'atb-share-contact-btn';
-      btn.className = 'atb-share-contact-btn';
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        handleShareContactClick(btn);
+      btn.id = id;
+      btn.className = 'atb-wallet-ref-btn';
+      btn.innerHTML = '<span class="atb-ref-ico">↻</span><span>Refresh</span>';
+      btn.addEventListener('click', (e) => { e.preventDefault(); runRefresh(btn); });
+    }
+    if (btn.parentElement !== topBar) topBar.appendChild(btn);
+    return btn;
+  }
+
+  function showWdNotice() {
+    const w = document.getElementById('screen-wallet');
+    if (!w) return;
+    let n = document.getElementById('atb-wd-contact-notice');
+    if (!n) {
+      n = document.createElement('div');
+      n.id = 'atb-wd-contact-notice';
+      n.className = 'atb-wd-contact-notice';
+      n.innerHTML =
+        '<span>⚠️ ወጪ ለማድረግ መጀመሪያ ከፕሮፋይል ላይ <b>Share Contact</b> ይጫኑ።</span>' +
+        '<button type="button" id="atb-go-profile-contact">Share Contact</button>';
+      w.appendChild(n);
+      n.querySelector('#atb-go-profile-contact').addEventListener('click', () => {
+        const tab = Array.from(document.querySelectorAll('button, [onclick*="profile"], [onclick*="Profile"]')).find((el) =>
+          /profile|መገለጫ/i.test(el.textContent || el.getAttribute('onclick') || '')
+        );
+        if (tab) tab.click();
+        setTimeout(() => {
+          const sc = document.getElementById('atb-share-contact-btn');
+          if (sc) sc.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 250);
       });
-      if (saveBtn && saveBtn.parentNode) {
-        saveBtn.insertAdjacentElement('afterend', btn);
-      } else {
-        p.appendChild(btn);
-      }
     }
-
-    // Remove accidental duplicate buttons if any
-    p.querySelectorAll('#atb-share-contact-btn').forEach((el, idx) => {
-      if (idx > 0) el.remove();
-    });
-
-    const st = loadContactState();
-    const nextText = st.shared
-      ? '✅ Share Contact ተረጋግጧል (' + (st.phone || 'Saved') + ')'
-      : '📱 Share Contact';
-
-    if (btn.disabled) btn.disabled = false;
-    if (btn.classList.contains('verified') !== st.shared) {
-      btn.classList.toggle('verified', st.shared);
-    }
-    if (btn.textContent !== nextText) {
-      btn.textContent = nextText;
-    }
-    if (btn.style.display !== 'flex') {
-      btn.style.setProperty('display', 'flex', 'important');
-    }
+    if (n.style.display !== 'flex') n.style.display = 'flex';
   }
 
-  let _scTimer = null;
-  function scheduleScUpdate() {
-    clearTimeout(_scTimer);
-    _scTimer = setTimeout(updateProfileButtonState, 180);
-  }
-
-  setInterval(updateProfileButtonState, 3000);
-  document.addEventListener('click', scheduleScUpdate, true);
-  setTimeout(updateProfileButtonState, 250);
-})();
-</script>
-<script id="ATB_HEADER_SINGLE_CTRL">
-(function () {
-  function syncHeaderSingle() {
+  function applyAll() {
+    rafId = null;
     const topBar = document.querySelector('.top-bar');
     if (!topBar) return;
 
     const w = document.getElementById('screen-wallet');
     const p = document.getElementById('screen-profile');
     const g = document.getElementById('screen-game');
-
     const wOpen = !!(w && !w.classList.contains('hidden'));
     const pOpen = !!(p && !p.classList.contains('hidden'));
     const gOpen = !!(g && !g.classList.contains('hidden'));
 
-    const wBtn = document.getElementById('atb-wallet-refresh-btn');
-    const pBtn = document.getElementById('atb-profile-refresh-btn');
-    const rulesBtn = topBar.querySelector('.rules-btn');
-
-    // Remove duplicate refresh buttons if any extra clones exist
-    topBar.querySelectorAll('.atb-wallet-ref-btn').forEach((el) => {
-      if (el !== wBtn && el !== pBtn) el.remove();
+    // Remove stray duplicate refresh buttons
+    document.querySelectorAll('.atb-wallet-ref-btn').forEach((el) => {
+      if (el.id !== 'atb-hdr-ref-wallet' && el.id !== 'atb-hdr-ref-profile') el.remove();
     });
 
-    if (wBtn) {
-      wBtn.style.setProperty('display', wOpen ? 'inline-flex' : 'none', 'important');
-    }
-    if (pBtn) {
-      pBtn.style.setProperty('display', pOpen ? 'inline-flex' : 'none', 'important');
-    }
+    const refW = ensureHeaderBtn('atb-hdr-ref-wallet', 'wallet', topBar);
+    const refP = ensureHeaderBtn('atb-hdr-ref-profile', 'profile', topBar);
+    const wantW = wOpen ? 'inline-flex' : 'none';
+    const wantP = pOpen ? 'inline-flex' : 'none';
+    if (refW.style.display !== wantW) refW.style.display = wantW;
+    if (refP.style.display !== wantP) refP.style.display = wantP;
 
+    const rulesBtn = topBar.querySelector('.rules-btn');
     if (rulesBtn) {
-      const hideRules = wOpen || pOpen || gOpen;
-      rulesBtn.style.setProperty('display', hideRules ? 'none' : 'inline-flex', 'important');
+      const wantR = (wOpen || pOpen || gOpen) ? 'none' : 'inline-flex';
+      if (rulesBtn.style.display !== wantR) rulesBtn.style.display = wantR;
     }
 
-    // Keep brand title compact on one line when buttons are shown
     const brand = topBar.querySelector('.brand');
     if (brand) {
       brand.style.whiteSpace = 'nowrap';
-      brand.style.fontSize = 'clamp(15px, 4.4vw, 20px)';
+      brand.style.overflow = 'hidden';
+      brand.style.textOverflow = 'ellipsis';
+      brand.style.fontSize = 'clamp(14px, 4.1vw, 19px)';
     }
-    topBar.style.display = 'flex';
-    topBar.style.alignItems = 'center';
-    topBar.style.justifyContent = 'space-between';
-    topBar.style.gap = '8px';
 
-    // Share Contact button lifecycle is owned solely by ATB_SHARE_CONTACT_JS (no-flicker)
+    // Profile-only Share Contact button (no flicker)
+    if (p) {
+      let sc = document.getElementById('atb-share-contact-btn');
+      if (!sc) {
+        sc = document.createElement('button');
+        sc.type = 'button';
+        sc.id = 'atb-share-contact-btn';
+        sc.className = 'atb-share-contact-btn';
+        sc.addEventListener('click', (e) => {
+          e.preventDefault();
+          const tg = window.Telegram && window.Telegram.WebApp;
+          const existing = normPhone(document.querySelector('#screen-profile input[type="tel"], #screen-profile input')?.value || '');
+          const done = (ph) => { saveContactEverywhere(ph || existing); scheduleApply(); };
+          if (tg && typeof tg.requestContact === 'function') {
+            tg.requestContact((ok, ev) => {
+              const ph = ev && ev.responseUnsafe && ev.responseUnsafe.contact && ev.responseUnsafe.contact.phone_number;
+              if (ok || ph) done(ph);
+            });
+          } else {
+            const m = window.prompt('የስልክ ቁጥር ያስገቡ (ለምሳሌ 2519...):', existing || '');
+            if (m && normPhone(m).length >= 9) done(m);
+          }
+        });
+        const saveBtn =
+          p.querySelector('button[onclick*="saveProfile"], button.save-btn') ||
+          Array.from(p.querySelectorAll('button')).find((b) => /መረጃ|save/i.test(b.textContent || ''));
+        if (saveBtn && saveBtn.parentNode) saveBtn.insertAdjacentElement('afterend', sc);
+        else p.appendChild(sc);
+      }
+      document.querySelectorAll('#atb-share-contact-btn').forEach((el, i) => { if (i > 0) el.remove(); });
 
-  setInterval(syncHeaderSingle, 600);
-  document.addEventListener('click', () => setTimeout(syncHeaderSingle, 80), true);
-  setTimeout(syncHeaderSingle, 150);
+      const wantSc = pOpen ? 'flex' : 'none';
+      if (sc.style.display !== wantSc) sc.style.display = wantSc;
+      if (pOpen) {
+        const st = getContactState();
+        const txt = st.shared ? ('✅ Share Contact ተረጋግጧል (' + (st.phone || 'Saved') + ')') : '📱 Share Contact';
+        if (sc.classList.contains('verified') !== st.shared) sc.classList.toggle('verified', st.shared);
+        if (sc.textContent !== txt) sc.textContent = txt;
+      }
+    }
+
+    if (!wOpen) {
+      const n = document.getElementById('atb-wd-contact-notice');
+      if (n && n.style.display !== 'none') n.style.display = 'none';
+    }
+  }
+
+  function scheduleApply() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(applyAll);
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest('button');
+    if (btn && btn.id !== 'atb-share-contact-btn' && btn.id !== 'atb-go-profile-contact') {
+      const txt = (btn.textContent || '').trim();
+      const isWdSubmit = /ወጪ አድርግ|withdraw/i.test(txt) && !/^s*↑?s*ወጪs*(Withdraw)s*$/i.test(txt);
+      if (isWdSubmit && !getContactState().shared) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        showWdNotice();
+        return;
+      }
+    }
+    setTimeout(scheduleApply, 60);
+  }, true);
+
+  const obs = new MutationObserver(scheduleApply);
+  obs.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class'] });
+  setTimeout(applyAll, 150);
 })();
 </script>
 </body>
