@@ -249,6 +249,19 @@
   }
 </style>
 
+<style id="ATB_STATIC_LAYOUT_FIX">
+  .atb-spectator-banner {
+    background: rgba(250, 204, 21, 0.16);
+    border: 1px solid #facc15;
+    color: #fef08a;
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin: 8px 0;
+    font-size: 12px;
+    font-weight: 800;
+    text-align: center;
+  }
+</style>
 </head>
 <body>
   <div class="app">
@@ -2438,61 +2451,6 @@ async function pollServerPhone() {
 
 
 
-<script id="ATB_CLEAN_UI_NO_JITTER">
-(function () {
-  function clearWrongPlaceholdersAndValues() {
-    document.querySelectorAll('input').forEach(inp => {
-      const id = (inp.id || '').toLowerCase();
-      const name = (inp.name || '').toLowerCase();
-      const ph = (inp.placeholder || '').trim();
-      const val = (inp.value || '').trim();
-      const isPhone = id.includes('phone') || name.includes('phone');
-      if (!isPhone) {
-        if (/^09x+$/i.test(ph)) inp.placeholder = '';
-        if (/^09x+$/i.test(val)) inp.value = '';
-      } else {
-        if (/^09x+$/i.test(val)) inp.value = '';
-      }
-    });
-  }
 
-  function cleanStrayDashes(root) {
-    if (!root) return;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    let n;
-    const toClear = [];
-    while ((n = walker.nextNode())) {
-      const p = n.parentElement;
-      if (!p) continue;
-      if (p.closest('script, style, input, textarea, select')) continue;
-      const t = (n.nodeValue || '').trim();
-      if (t === '-' || t === '—' || t === '–') {
-        toClear.push(n);
-      }
-    }
-    toClear.forEach(node => { node.nodeValue = ''; });
-  }
-
-  function runCleanup() {
-    clearWrongPlaceholdersAndValues();
-    cleanStrayDashes(document.body);
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', runCleanup);
-  } else {
-    runCleanup();
-  }
-
-  // Run cleanly when clicking nav tabs or history cards, no heavy MutationObserver loop
-  document.addEventListener('click', () => {
-    setTimeout(runCleanup, 80);
-    setTimeout(runCleanup, 350);
-  }, true);
-
-  // Light periodic sweep for dynamically loaded History/Wallet content (no shaking)
-  setInterval(runCleanup, 1200);
-})();
-</script>
 </body>
 </html>
