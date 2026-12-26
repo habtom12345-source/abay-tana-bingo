@@ -3292,5 +3292,49 @@ s]*([0-9]+)/);
   }, true);
 })();
 </script>
+<script id="ATB_NO_WINNER_NOTICE_JS">
+(function () {
+  function showNoWinnerBanner(payload) {
+    const g = document.getElementById('screen-game');
+    if (!g) return;
+    let el = document.getElementById('atb-no-winner-banner');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'atb-no-winner-banner';
+      el.style.cssText =
+        'margin:8px 0;padding:10px 12px;border-radius:10px;font-size:12px;font-weight:800;' +
+        'background:rgba(2,26,36,0.94);color:#fde047;border:1px solid rgba(250,204,21,0.55);text-align:center;';
+      g.prepend(el);
+    }
+    const nextSec = payload && typeof payload.nextPickSeconds === 'number' ? payload.nextPickSeconds : null;
+    el.textContent = nextSec
+      ? '75 ኳሶች ተጠርተዋል — አሸናፊ አልተገኘም። ቀጣይ ምርጫ በ ' + nextSec + 's ይጀምራል።'
+      : '75 ኳሶች ተጠርተዋል — አሸናፊ አልተገኘም። ዙሩ ተጠናቋል።';
+  }
+
+  function attachWhenReady() {
+    const s = window.socket;
+    if (!s || typeof s.on !== 'function' || s._atbNoWinnerHooked) return false;
+    s._atbNoWinnerHooked = true;
+    s.on('round_winner', (payload) => {
+      const wins = Array.isArray(payload && payload.winners) ? payload.winners : [];
+      if (wins.length === 0) {
+        showNoWinnerBanner(payload);
+        if (typeof window.showToast === 'function') {
+          try { window.showToast('አሸናፊ ሳይገኝ ዙሩ ተጠናቋል።'); } catch (_) {}
+        }
+      }
+    });
+    return true;
+  }
+
+  if (!attachWhenReady()) {
+    const t = setInterval(() => {
+      if (attachWhenReady()) clearInterval(t);
+    }, 500);
+    setTimeout(() => clearInterval(t), 30000);
+  }
+})();
+</script>
 </body>
 </html>
