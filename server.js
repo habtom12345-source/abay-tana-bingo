@@ -544,7 +544,12 @@ app.post('/webhook', express.json(), async (req, res) => {
           }
         }
         /* duplicate adjustPlayerBalance removed */
-        tx.decidedBy = actorId;
+        // ATB_WD_DEDUCT_FIX
+      if (action === 'tx_approve' && tx.type === 'withdraw' && !tx.balanceDeducted) {
+        tx.balanceDeducted = true;
+        adjustPlayerBalance(tx.userId, -Math.abs(Number(tx.amount || 0)));
+      }
+      tx.decidedBy = actorId;
         tx.decidedAt = Date.now();
         atbTxStore.set(txId, tx);
 
