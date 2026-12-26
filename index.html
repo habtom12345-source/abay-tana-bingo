@@ -2491,9 +2491,67 @@ async function pollServerPhone() {
   setTimeout(applyScreenRules, 150);
 })();
 </script>
+
 <script id="ATB_GAME_BAL_ROW">
 (function () {
-  function syncProfileRulesAndGameBal() {
+  function parseBalanceNumber(raw) {
+    if (raw === null || raw === undefined) return null;
+    const m = String(raw).replace(/,/g, '').match(/[0-9]+(?:.[0-9]+)?/);
+    if (!m) return null;
+    const n = Number(m[0]);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function findLiveBalance() {
+    const globals = [
+      window.walletBalance,
+      window.currentBalance,
+      window.userBalance,
+      window.state && window.state.balance,
+      window.appState && window.appState.balance
+    ];
+    for (const g of globals) {
+      const n = parseBalanceNumber(g);
+      if (n !== null) return n;
+    }
+
+    const selectors = [
+      '#screen-wallet #wallet-balance',
+      '#screen-profile #profile-balance',
+      '#wallet-balance',
+      '#bal-display',
+      '.wallet-bal-amount',
+      '[data-balance]'
+    ];
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      if (el && el.textContent) {
+        const n = parseBalanceNumber(el.textContent);
+        if (n !== null) return n;
+      }
+    }
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (!/bal|wallet|user|atb/i.test(k)) continue;
+        const v = localStorage.getItem(k);
+        if (!v) continue;
+        if (v.trim().startsWith('{')) {
+          const obj = JSON.parse(v);
+          const n = parseBalanceNumber(obj.balance ?? obj.walletBalance ?? obj.bal);
+          if (n !== null) return n;
+        } else {
+          const n = parseBalanceNumber(v);
+          if (n !== null && v.includes('.')) return n;
+        }
+      }
+    } catch (_) {}
+
+    return null;
+  }
+
+  function syncGameBalanceBadge() {
     const p = document.getElementById('screen-profile');
     const w = document.getElementById('screen-wallet');
     const g = document.getElementById('screen-game');
@@ -2509,18 +2567,22 @@ async function pollServerPhone() {
 
     let badge = document.getElementById('atb-game-bal-badge');
     if (gOpen && g) {
-      const balNode = document.querySelector('#wallet-balance, #bal-display, .wallet-bal-amount');
-      const raw = balNode ? balNode.textContent.trim() : '';
-      const num = (raw.match(/[0-9]+(?:.[0-9]+)?/) || [])[0];
-      const host = g.querySelector('.game-stats, .stats-row, .hud-row') || g.firstElementChild;
-      if (num && host) {
+      const bal = findLiveBalance();
+      const host =
+        g.querySelector('.game-stats, .stats-row, .hud-row, .game-meta-grid, .game-header-grid') ||
+        g.firstElementChild;
+      if (bal !== null && host && host.parentNode) {
         if (!badge) {
           badge = document.createElement('div');
           badge.id = 'atb-game-bal-badge';
-          badge.style.cssText = 'margin:4px 0 6px;padding:4px 10px;border-radius:999px;background:rgba(2,26,36,.78);border:1px solid rgba(250,204,21,.45);color:#fde047;font-size:11px;font-weight:800;text-align:center;';
+          badge.style.cssText =
+            'margin:4px 0 6px;padding:4px 12px;border-radius:999px;' +
+            'background:rgba(2,26,36,.82);border:1px solid rgba(250,204,21,.55);' +
+            'color:#fde047;font-size:11px;font-weight:800;text-align:center;';
           host.parentNode.insertBefore(badge, host);
         }
-        const next = 'ቀሪ ባላንስ: ' + num + ' ብር';
+        const formatted = Number.isInteger(bal) ? String(bal) : bal.toFixed(2);
+        const next = '💳 ቀሪ ባላንስ: ' + formatted + ' ብር';
         if (badge.textContent !== next) badge.textContent = next;
       }
     } else if (badge) {
@@ -2528,9 +2590,12 @@ async function pollServerPhone() {
     }
   }
 
-  setInterval(syncProfileRulesAndGameBal, 1000);
-  document.addEventListener('click', () => setTimeout(syncProfileRulesAndGameBal, 80), true);
-  setTimeout(syncProfileRulesAndGameBal, 200);
+  setInterval(syncGameBalanceBadge, 1500);
+  document.addEventListener('click', () => {
+    setTimeout(syncGameBalanceBadge, 120);
+    setTimeout(syncGameBalanceBadge, 600);
+  }, true);
+  setTimeout(syncGameBalanceBadge, 250);
 })();
 </script>
 </body>
