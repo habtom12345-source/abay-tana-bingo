@@ -249,6 +249,27 @@
   }
 </style>
 
+<style id="ATB_RULES_BAL_CSS">
+  /* Hide Rules button only on Live Game (3), Wallet (5), and Profile (6) */
+  body[data-atb-screen="live"] .top-bar .rules-btn,
+  body[data-atb-screen="live"] [onclick*="Rules"],
+  body[data-atb-screen="wallet"] .top-bar .rules-btn,
+  body[data-atb-screen="wallet"] [onclick*="Rules"],
+  body[data-atb-screen="profile"] .top-bar .rules-btn,
+  body[data-atb-screen="profile"] [onclick*="Rules"] {
+    display: none !important;
+  }
+  .atb-live-bal-pill {
+    background: rgba(2, 26, 36, 0.72);
+    border: 1px solid rgba(250, 204, 21, 0.45);
+    color: #fde047;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+</style>
 </head>
 <body>
   <div class="app">
@@ -2364,5 +2385,81 @@ async function pollServerPhone() {
 })();
 </script>
 
+<script id="ATB_RULES_BAL_SYNC">
+(function () {
+  let lastScreen = '';
+  let lastWalletSync = 0;
+
+  function detectScreen() {
+    const bodyText = document.body.innerText || '';
+    const isLive = /Game ID|Derash|BINGO!/i.test(bodyText) && !/Countdown/i.test(bodyText);
+    const isWallet = /Wallet Balance|Deposit|Withdraw/i.test(bodyText) && !/Total Games/i.test(bodyText);
+    const isProfile = /መገለጫ|የዋሌት ባላንስ|መረጃ አስቀምጥ/i.test(bodyText);
+
+    if (isLive) return 'live';
+    if (isWallet) return 'wallet';
+    if (isProfile) return 'profile';
+    return 'lobby';
+  }
+
+  function getCurrentBalanceText() {
+    const balEl = document.querySelector('#wallet-balance, #bal-display, .wallet-bal-amount, [data-balance]');
+    if (balEl && balEl.textContent.trim()) return balEl.textContent.trim();
+    const m = (document.body.innerText || '').match(/ባላንስs*[:
+]?s*([0-9]+(?:.[0-9]+)?)/);
+    return m ? (m[1] + ' ብር') : '';
+  }
+
+  function syncLiveBalanceBadge() {
+    const topBar = document.querySelector('.top-bar');
+    if (!topBar) return;
+    let pill = document.getElementById('atb-live-bal-pill');
+    const balTxt = getCurrentBalanceText();
+
+    if (document.body.dataset.atbScreen === 'live' && balTxt) {
+      if (!pill) {
+        pill = document.createElement('span');
+        pill.id = 'atb-live-bal-pill';
+        pill.className = 'atb-live-bal-pill';
+        topBar.appendChild(pill);
+      }
+      const nextText = '💳 ' + balTxt;
+      if (pill.textContent !== nextText) pill.textContent = nextText;
+    } else if (pill) {
+      pill.remove();
+    }
+  }
+
+  function softRefreshWalletOrProfile(screen) {
+    const now = Date.now();
+    if (now - lastWalletSync < 4000) return;
+    lastWalletSync = now;
+    if (typeof window.refreshWallet === 'function') {
+      try { window.refreshWallet(); } catch (_) {}
+    }
+    if (screen === 'profile' && typeof window.refreshProfile === 'function') {
+      try { window.refreshProfile(); } catch (_) {}
+    }
+  }
+
+  function tick() {
+    const scr = detectScreen();
+    if (document.body.dataset.atbScreen !== scr) {
+      document.body.dataset.atbScreen = scr;
+    }
+    syncLiveBalanceBadge();
+    if ((scr === 'wallet' || scr === 'profile') && scr !== lastScreen) {
+      softRefreshWalletOrProfile(scr);
+    }
+    lastScreen = scr;
+  }
+
+  setInterval(tick, 1800);
+  document.addEventListener('click', () => {
+    setTimeout(tick, 150);
+    setTimeout(tick, 650);
+  }, true);
+})();
+</script>
 </body>
 </html>
