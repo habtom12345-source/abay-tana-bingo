@@ -252,8 +252,13 @@
 
 <style id="ATB_RULES_BAL_CSS">
   /* Hide Rules ONLY on 3 (screen-game), 5 (screen-wallet), and 6 (screen-profile) */
-  body.atb-hide-rules .top-bar .rules-btn {
+  body.atb-hide-rules .top-bar button.rules-btn {
     display: none !important;
+    visibility: hidden !important;
+    width: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
   }
   .atb-live-bal-pill {
     background: rgba(2, 26, 36, 0.78);
@@ -2459,6 +2464,31 @@ async function pollServerPhone() {
     setTimeout(syncRulesAndBalance, 100);
     setTimeout(syncRulesAndBalance, 500);
   }, true);
+})();
+</script>
+
+<script id="ATB_RULES_INSTANT_HOOK">
+(function () {
+  function applyScreenRules() {
+    const g = document.getElementById('screen-game');
+    const w = document.getElementById('screen-wallet');
+    const p = document.getElementById('screen-profile');
+    const activeGame = !!(g && !g.classList.contains('hidden'));
+    const activeWallet = !!(w && !w.classList.contains('hidden'));
+    const activeProfile = !!(p && !p.classList.contains('hidden'));
+    document.body.classList.toggle('atb-hide-rules', activeGame || activeWallet || activeProfile);
+  }
+  const origHide = window.hideAllScreens;
+  if (typeof origHide === 'function' && !origHide._atbHooked) {
+    window.hideAllScreens = function () {
+      const res = origHide.apply(this, arguments);
+      setTimeout(applyScreenRules, 0);
+      return res;
+    };
+    window.hideAllScreens._atbHooked = true;
+  }
+  document.addEventListener('click', () => setTimeout(applyScreenRules, 30), true);
+  setTimeout(applyScreenRules, 150);
 })();
 </script>
 </body>
