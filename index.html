@@ -3131,5 +3131,93 @@ s]*([A-Z0-9-]+)/i);
   };
 })();
 </script>
+<script id="ATB_SPECTATOR_BLOCK_JS">
+(function () {
+  const MSG = 'ጨዋታው ጀምሯል! ይህ ዙር እስኪያልቅ ወደዚህ መደብ መግባት አይቻልም።';
+
+  function notifyBlocked(msg) {
+    if (typeof window.showToast === 'function') {
+      try { window.showToast(msg); return; } catch (_) {}
+    }
+    if (window.Telegram && window.Telegram.WebApp && typeof window.Telegram.WebApp.showAlert === 'function') {
+      try { window.Telegram.WebApp.showAlert(msg); return; } catch (_) {}
+    }
+    try { alert(msg); } catch (_) {}
+  }
+
+  function isStakeLiveInUI(stake) {
+    // Check visible stake cards/rows if they expose status/calling text
+    const stakeScreen = document.getElementById('screen-stake');
+    if (stakeScreen) {
+      const nodes = stakeScreen.querySelectorAll('[data-stake], .stake-card, .stake-item, button');
+      for (const el of nodes) {
+        const oc = el.getAttribute('onclick') || '';
+        const ds = el.getAttribute('data-stake') || el.dataset?.stake || '';
+        const matchesStake = !stake || String(ds) === String(stake) || new RegExp('selectStake\s*\(\s*' + stake + '\s*\)').test(oc);
+        if (matchesStake) {
+          const t = (el.textContent || '').toLowerCase();
+          if (/calling|live|in progress|playing|ጀምሯል|በሂደት/.test(t)) return true;
+        }
+      }
+    }
+
+    // Check active game screen state if same room/stake is calling
+    const g = document.getElementById('screen-game');
+    if (g) {
+      const txt = g.textContent || '';
+      const m = txt.match(/Calleds*[:
+s]*([0-9]+)/i);
+      const calledCount = m ? Number(m[1]) : 0;
+      const gameStakeMatch = txt.match(/Bets*[:
+s]*([0-9]+)/i);
+      const gameStake = gameStakeMatch ? Number(gameStakeMatch[1]) : null;
+      if (calledCount > 0 && (!stake || !gameStake || Number(stake) === gameStake)) {
+        if (window.gameState && (window.gameState.inProgress || window.gameState.calling || window.gameState.status === 'playing')) {
+          return true;
+        }
+        if (/ጨዋታው ጀምሯል|calling|in progress/i.test(txt)) return true;
+      }
+    }
+
+    if (window.gameState && (window.gameState.inProgress || window.gameState.calling || window.gameState.status === 'playing')) {
+      if (!stake || !window.gameState.stake || Number(window.gameState.stake) === Number(stake)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Capture-phase guard on stake buttons: block entering card selection when live game already started
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest('button, [onclick*="selectStake"]');
+    if (!btn) return;
+    const oc = btn.getAttribute('onclick') || '';
+    const m = oc.match(/selectStakes*(s*(d+)s*)/i);
+    if (!m && !btn.closest('#screen-stake')) return;
+    const stake = m ? Number(m[1]) : null;
+
+    if (isStakeLiveInUI(stake)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      notifyBlocked(MSG);
+    }
+  }, true);
+
+  // Also guard direct window.selectStake calls if present
+  if (typeof window.selectStake === 'function' && !window.selectStake._atbBlocked) {
+    const origSelectStake = window.selectStake.bind(window);
+    const guarded = function (stake) {
+      if (isStakeLiveInUI(stake)) {
+        notifyBlocked(MSG);
+        return false;
+      }
+      return origSelectStake(stake);
+    };
+    guarded._atbBlocked = true;
+    window.selectStake = guarded;
+  }
+})();
+</script>
 </body>
 </html>
