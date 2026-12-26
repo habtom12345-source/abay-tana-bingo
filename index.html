@@ -483,7 +483,7 @@
     let drawn = new Set(), drawnOrder = [], playerBoards = [];
     let pickCountdownTimer = null, winnerRedirectTimer = null, pickTimeLeft = PICK_COUNTDOWN_SECONDS;
     let gameOver = false, isMuted = false, serverDrivenRoom = false, historyFilter = "all";
-    let playerFullName = "ተጫዋች", playerPhone = "0912911839", playerUsername = "@new_player";
+    let playerFullName = "ተጫዋች", playerPhone = "", playerUsername = "@new_player";
     let gameRecords = [], transactions = [], socket = null;
 
     const calculateDerash = (cardsCount, b) => Number((cardsCount * b * DERASH_RATE).toFixed(2));
@@ -1126,7 +1126,7 @@
 
 <script id="atb-per-user-profile-sync">
 (function() {
-  const ADMIN_PHONE = '0912911839';
+  const ADMIN_PHONE = "";
 
   function getUser() {
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
