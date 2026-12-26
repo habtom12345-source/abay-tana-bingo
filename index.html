@@ -2461,5 +2461,99 @@ async function pollServerPhone() {
   setTimeout(() => cleanDashes(document.body), 600);
 })();
 </script>
+
+<script id="ATB_SPECTATOR_AND_STABLE_RENDER">
+(function () {
+  // Clean accidental 09XXXXXXXX values inside ref/amount inputs
+  function sanitizeInputs() {
+    document.querySelectorAll('input').forEach(inp => {
+      const id = (inp.id || '').toLowerCase();
+      const ph = (inp.placeholder || '').toLowerCase();
+      const v = (inp.value || '').trim();
+      if (/^09x+$/i.test(v) && (id.includes('ref') || id.includes('amt') || id.includes('amount') || ph.includes('ft') || ph.includes('20'))) {
+        inp.value = '';
+      }
+    });
+  }
+
+  // Prevent layout jitter during live number calls
+  const style = document.createElement('style');
+  style.textContent = `
+    .top-bar, .timer-banner-row, .split-game-grid, .bottom-nav {
+      will-change: auto;
+      transform: translateZ(0);
+    }
+    .atb-spectator-banner {
+      background: rgba(250, 204, 21, 0.16);
+      border: 1px solid #facc15;
+      color: #fef08a;
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin: 8px 0;
+      font-size: 12px;
+      font-weight: 800;
+      text-align: center;
+    }
+    .atb-spectator-lock {
+      opacity: 0.55;
+      pointer-events: none;
+    }
+  `;
+  document.head.appendChild(style);
+
+  // Spectator guard: if game is in progress and player has no active card in round, lock betting/claiming until round ends
+  function enforceSpectatorMode() {
+    sanitizeInputs();
+    const stateText = (document.body.innerText || '');
+    const isLive = /ጨዋታው ጀምሯል|LIVE|in_progress|playing/i.test(stateText) && !/ጨዋታው ተጠናቋል|finished|ended/i.test(stateText);
+    const gameSec = document.getElementById('view-game') || document.querySelector('#game-view, .game-screen, main');
+    if (!gameSec) return;
+
+    let badge = document.getElementById('atb-spectator-banner');
+    const hasJoinedCards = /#[0-9]+/.test(
+      (document.querySelector('.cartela-stack, #active-cartela-panel, .cartela-wrap') || {}).innerText || ''
+    );
+
+    if (isLive && !hasJoinedCards) {
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.id = 'atb-spectator-banner';
+        badge.className = 'atb-spectator-banner';
+        gameSec.prepend(badge);
+      }
+      badge.textContent = '👁️ ተመልካች ሁነታ (Spectator Mode): ጨዋታው እስኪያልቅ ይጠብቁ — በሚቀጥለው ዙር ይጫወታሉ።';
+      gameSec.querySelectorAll('button').forEach(btn => {
+        const txt = (btn.innerText || '').toLowerCase();
+        if (txt.includes('bingo') || txt.includes('ቢንጎ') || txt.includes('buy') || txt.includes('ካርቴላ') || txt.includes('መደብ')) {
+          btn.classList.add('atb-spectator-lock');
+        }
+      });
+    } else if (badge) {
+      badge.remove();
+      gameSec.querySelectorAll('.atb-spectator-lock').forEach(el => el.classList.remove('atb-spectator-lock'));
+    }
+  }
+
+  // Throttle repeated DOM observers to stop shaking/jitter
+  let rafId = null;
+  const obs = new MutationObserver(() => {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      enforceSpectatorMode();
+    });
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      enforceSpectatorMode();
+      obs.observe(document.body, { childList: true, subtree: true });
+    });
+  } else {
+    enforceSpectatorMode();
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+})();
+</script>
 </body>
 </html>
