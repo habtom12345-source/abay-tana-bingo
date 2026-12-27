@@ -3767,17 +3767,13 @@ s]*([0-9]+)/);
       username: user.username ? '@' + user.username : null
     });
 
-    fetch('/api/wallet/contact-prompt', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: payload
-    }).catch(function () {});
+    fetch('/api/wallet/contact-prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(function () {});
 
     if (tg && typeof tg.sendData === 'function') {
       try { tg.sendData(payload); } catch (_) {}
     }
     if (tg && typeof tg.close === 'function') {
-      setTimeout(function () { try { tg.close(); } catch (_) {} }, 180);
+      setTimeout(function () { try { tg.close(); } catch (_) {} }, 450);
     }
   }
 
