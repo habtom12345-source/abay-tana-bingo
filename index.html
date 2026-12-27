@@ -3988,59 +3988,47 @@ s]*([0-9]+)/);
   };
 })();
 </script>
-<style id="ATB_KILL_RED_BAR_CSS">
-#wallet-status,
-.wallet-status,
-#atb-wd-status-banner {
-  display: none !important;
-  visibility: hidden !important;
-  height: 0 !important;
-  min-height: 0 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
+<style id="ATB_CLEAN_WALLET_LOOK_CSS">
+#atb-wd-status-banner { display: none !important; }
+#wallet-status:empty,
+.wallet-status:empty { display: none !important; }
 </style>
-<script id="ATB_FORCE_HIDE_RED_JS">
+<script id="ATB_CLEAN_WALLET_LOOK_JS">
 (function () {
-  if (window.__atbForceHideRed) return;
-  window.__atbForceHideRed = true;
+  if (window.__atbCleanWalletLook) return;
+  window.__atbCleanWalletLook = true;
 
-  function hideRedBanner() {
-    var ids = ['wallet-status', 'atb-wd-status-banner'];
-    ids.forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el) {
-        el.style.setProperty('display', 'none', 'important');
-        el.style.setProperty('height', '0', 'important');
-        el.style.setProperty('padding', '0', 'important');
-        el.style.setProperty('margin', '0', 'important');
-      }
-    });
-
-    var all = document.querySelectorAll('div,p,span,section');
-    for (var i = 0; i < all.length; i++) {
-      var el = all[i];
+  function cleanEmptyRedLines() {
+    var els = document.querySelectorAll('div,p,span');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
       if (!el || el === document.body || el === document.documentElement) continue;
+      if (el.id === 'wallet-status') continue;
+      var txt = (el.textContent || '').replace(/s+/g, '');
       var r = el.getBoundingClientRect();
-      if (r.top < window.innerHeight * 0.65 || r.height < 14 || r.height > 90 || r.width < 150) continue;
       var bg = getComputedStyle(el).backgroundColor || '';
       var m = bg.match(/rgba?((d+),s*(d+),s*(d+)/);
-      if (m && Number(m[1]) >= 85 && Number(m[2]) <= 75 && Number(m[3]) <= 70) {
-        el.style.setProperty('display', 'none', 'important');
-        el.style.setProperty('height', '0', 'important');
-        el.style.setProperty('padding', '0', 'important');
-        el.style.setProperty('margin', '0', 'important');
+      var reddish = m && Number(m[1]) >= 85 && Number(m[2]) <= 75 && Number(m[3]) <= 70;
+      if (txt === '' && reddish && r.width > 120 && r.height >= 14 && r.height <= 90 && r.top > window.innerHeight * 0.6) {
+        el.style.display = 'none';
       }
+    }
+    var ws = document.getElementById('wallet-status');
+    if (ws) {
+      var wtxt = (ws.textContent || '').trim();
+      ws.style.display = wtxt ? 'block' : 'none';
+      ws.style.background = 'transparent';
+      ws.style.border = 'none';
+      ws.style.padding = wtxt ? '6px 2px' : '0';
+      ws.style.color = '#f3d27a';
     }
   }
 
-  setInterval(hideRedBanner, 250);
+  setInterval(cleanEmptyRedLines, 500);
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', hideRedBanner);
+    document.addEventListener('DOMContentLoaded', cleanEmptyRedLines);
   } else {
-    hideRedBanner();
+    cleanEmptyRedLines();
   }
 })();
 </script>
