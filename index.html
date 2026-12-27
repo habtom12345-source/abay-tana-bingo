@@ -3876,77 +3876,66 @@ s]*([0-9]+)/);
   new MutationObserver(dismissContactModal).observe(document.documentElement, { childList: true, subtree: true });
 })();
 </script>
-<script id="ATB_WITHDRAW_TOAST_MSG_JS">
+<script id="ATB_WITHDRAW_BTN_FIX_JS">
 (function () {
-  if (window.__atbWithdrawToastPatched) return;
-  window.__atbWithdrawToastPatched = true;
-  const origFetch = window.fetch;
-  window.fetch = async function (input, init) {
-    const url = typeof input === 'string' ? input : (input && input.url) || '';
-    const res = await origFetch.apply(this, arguments);
-    if (url.indexOf('/api/wallet/withdraw') !== -1 && res.ok) {
-      let amt = '';
-      try {
-        const body = init && init.body ? JSON.parse(init.body) : null;
-        if (body && body.amount != null) amt = String(body.amount);
-      } catch (_) {}
-      const msg = amt ? ('የ' + amt + ' ብር ወጭ ጥያቄዎ ተልኳል') : 'የወጭ ጥያቄዎ ተልኳል';
-      setTimeout(function () {
-        const nodes = Array.from(document.querySelectorAll('[id*="toast"],[class*="toast"],[id*="banner"],[class*="banner"],[role="alert"]'));
-        const target = nodes.reverse().find(function (el) {
-          const r = el.getBoundingClientRect();
-          return r.width > 80 && r.height > 16 && r.top > window.innerHeight * 0.65;
-        });
-        if (target) {
-          target.textContent = msg;
-          target.style.display = 'block';
-          target.style.opacity = '1';
-        }
-      }, 60);
+  if (window.__atbWithdrawBtnFixed) return;
+  window.__atbWithdrawBtnFixed = true;
+
+  function showBottomBanner(text, isError) {
+    var nodes = Array.from(document.querySelectorAll('div,p,span,[role="alert"]'));
+    var bar = nodes.reverse().find(function (el) {
+      if (!el || el === document.body || el === document.documentElement) return false;
+      var r = el.getBoundingClientRect();
+      var cs = getComputedStyle(el);
+      var bg = cs.backgroundColor || '';
+      var isRedBar = /rgb(1[2-9]d,s*[0-6]d,s*[0-5]d)|rgba(1[2-9]d/.test(bg);
+      return r.width > 160 && r.height >= 24 && r.height <= 90 && r.top > window.innerHeight * 0.65 && (isRedBar || (el.id && /toast|banner|msg|err/i.test(el.id)) || (el.className && /toast|banner|msg|err/i.test(String(el.className))));
+    });
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'atb-wd-status-banner';
+      bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:76px;z-index:99999;padding:12px 14px;border-radius:10px;color:#fff;font-size:14px;font-weight:600;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.35);';
+      document.body.appendChild(bar);
     }
-    return res;
-  };
-})();
-</script>
-<script id="ATB_WITHDRAW_ERR_SHOW_JS">
-(function () {
-  if (window.__atbWithdrawErrPatched) return;
-  window.__atbWithdrawErrPatched = true;
-  const origFetch = window.fetch;
+    bar.textContent = text;
+    bar.style.display = 'block';
+    bar.style.opacity = '1';
+    bar.style.background = isError ? '#8b261d' : '#1b6b43';
+  }
+
+  var origFetch = window.fetch;
   window.fetch = async function (input, init) {
-    const url = typeof input === 'string' ? input : (input && input.url) || '';
-    const res = await origFetch.apply(this, arguments);
-    if (url.indexOf('/api/wallet/withdraw') !== -1) {
-      let amt = '';
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    var isWithdraw = url.indexOf('/api/wallet/withdraw') !== -1;
+    var amt = '';
+    if (isWithdraw) {
       try {
-        const body = init && init.body ? JSON.parse(init.body) : null;
-        if (body && body.amount != null) amt = String(body.amount);
+        var b = init && init.body ? JSON.parse(init.body) : null;
+        if (b && b.amount != null) amt = String(b.amount);
       } catch (_) {}
-      let msg = res.ok
-        ? (amt ? ('የ' + amt + ' ብር ወጭ ጥያቄዎ ተልኳል') : 'የወጭ ጥያቄዎ ተልኳል')
-        : ('ወጭ አልተሳካም (' + res.status + ')');
-      if (!res.ok) {
-        try {
-          const clone = res.clone();
-          const data = await clone.json();
-          const detail = (data && (data.message || data.error)) || '';
-          if (detail) msg = detail + ' (' + res.status + ')';
-        } catch (_) {}
+      showBottomBanner('የወጭ ጥያቄ በመላክ ላይ...', false);
+    }
+    try {
+      var res = await origFetch.apply(this, arguments);
+      if (isWithdraw) {
+        var raw = '';
+        try { raw = await res.clone().text(); } catch (_) {}
+        var parsed = null;
+        try { parsed = raw ? JSON.parse(raw) : null; } catch (_) {}
+        if (res.ok && (!parsed || parsed.ok !== false)) {
+          showBottomBanner(amt ? ('የ' + amt + ' ብር ወጭ ጥያቄዎ ተልኳል') : 'የወጭ ጥያቄዎ ተልኳል', false);
+        } else {
+          var errMsg = (parsed && (parsed.message || parsed.error)) || raw || ('HTTP ' + res.status);
+          showBottomBanner('ወጭ አልተሳካም: ' + String(errMsg).slice(0, 140), true);
+        }
       }
-      setTimeout(function () {
-        const nodes = Array.from(document.querySelectorAll('[id*="toast"],[class*="toast"],[id*="banner"],[class*="banner"],[role="alert"]'));
-        const target = nodes.reverse().find(function (el) {
-          const r = el.getBoundingClientRect();
-          return r.width > 80 && r.height > 16 && r.top > window.innerHeight * 0.65;
-        });
-        if (target) {
-          target.textContent = msg;
-          target.style.display = 'block';
-          target.style.opacity = '1';
-        }
-      }, 80);
+      return res;
+    } catch (err) {
+      if (isWithdraw) {
+        showBottomBanner('የኔትወርክ ስህተት: ' + (err && err.message ? err.message : 'failed'), true);
+      }
+      throw err;
     }
-    return res;
   };
 })();
 </script>
