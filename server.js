@@ -602,6 +602,16 @@ app.post('/webhook', express.json(), async (req, res) => {
             [{ text: '📢 ቻናሉን ይቀላቀሉ (@' + channelClean + ')', url: 'https://t.me/' + channelClean }],
           ],
         });
+        // ATB_WEBHOOK_START_CONTACT_KB
+        await tgApi('sendMessage', {
+          chat_id: chatId,
+          text: '📱 ምዝገባዎን ለማረጋገጥ ከታች ያለውን Share Contact ይጫኑ::',
+          reply_markup: {
+            keyboard: [[{ text: '📞 Share Contact', request_contact: true }]],
+            resize_keyboard: true,
+            one_time_keyboard: true
+          }
+        }).catch(() => {});
       }
     }
     res.sendStatus(200);
@@ -725,16 +735,6 @@ app.post('/api/wallet/contact-prompt', express.json(), async (req, res) => {
         one_time_keyboard: true
       }
     });
-      // ATB_WEBHOOK_START_CONTACT_KB
-      await tgApi('sendMessage', {
-        chat_id: chatId,
-        text: '📱 ምዝገባዎን ለማረጋገጥ ከታች ያለውን Share Contact ይጫኑ::',
-        reply_markup: {
-          keyboard: [[{ text: '📞 Share Contact', request_contact: true }]],
-          resize_keyboard: true,
-          one_time_keyboard: true
-        }
-      }).catch(() => {});
     return res.json({ ok: true, tg: r });
   } catch (e) {
     return res.status(500).json({ ok: false, error: e && e.message || String(e) });
