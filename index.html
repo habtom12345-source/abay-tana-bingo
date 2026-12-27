@@ -3686,5 +3686,65 @@ s]*([0-9]+)/);
   killEmptyWarnBoxes();
 })();
 </script>
+<script id="ATB_EXACT_BANNER_KILL_JS">
+(function () {
+  function nukeBanner() {
+    // 1. Remove any element containing the exact Share Contact warning text or id
+    var ids = ['atb-contact-warn-box', 'wallet-contact-warn', 'withdraw-contact-warn'];
+    for (var i = 0; i < ids.length; i++) {
+      var byId = document.getElementById(ids[i]);
+      if (byId) byId.remove();
+    }
+
+    // 2. Find any reddish/brownish bar at the bottom of #screen-wallet (even if empty)
+    var root = document.getElementById('screen-wallet') || document.body;
+    if (!root) return;
+    var candidates = root.querySelectorAll('div, p, section');
+    for (var j = 0; j < candidates.length; j++) {
+      var el = candidates[j];
+      if (!el || el.closest('#atb-share-contact-modal')) continue;
+      if (el.querySelector('button, input, #wpanel-deposit, #wpanel-withdraw')) continue;
+
+      var txt = (el.textContent || '').trim();
+      var cs = getComputedStyle(el);
+      var bg = cs.backgroundColor || '';
+      var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { height: 0, width: 0 };
+
+      // Match reddish/maroon/brown backgrounds (e.g. rgb(120..220, 20..70, 20..70))
+      var m = bg.match(/rgba?(s*(d+)s*,s*(d+)s*,s*(d+)/);
+      var isMaroon = m && Number(m[1]) > 95 && Number(m[2]) < 75 && Number(m[3]) < 75;
+
+      var hasWarnText = txt.indexOf('Share Contact') !== -1 || txt.indexOf('ወጪ ለማድረግ') !== -1;
+      if ((isMaroon && rect.height >= 22 && rect.height <= 160 && rect.width > 180) || hasWarnText) {
+        // Walk up to the outer banner card if it's just a thin inner strip
+        var target = el;
+        while (
+          target.parentElement &&
+          target.parentElement !== root &&
+          target.parentElement.children.length === 1 &&
+          !target.parentElement.querySelector('button, input')
+        ) {
+          target = target.parentElement;
+        }
+        if (target && !target.closest('#atb-share-contact-modal')) {
+          target.remove();
+        }
+      }
+    }
+  }
+
+  var obs = new MutationObserver(nukeBanner);
+  if (document.documentElement) {
+    obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+  }
+  document.addEventListener('click', function () {
+    nukeBanner();
+    requestAnimationFrame(nukeBanner);
+    setTimeout(nukeBanner, 120);
+  }, true);
+  setInterval(nukeBanner, 300);
+  nukeBanner();
+})();
+</script>
 </body>
 </html>
