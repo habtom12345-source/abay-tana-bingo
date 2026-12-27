@@ -346,6 +346,14 @@
 </style>
 
 <style id="ATB_HIDE_STATIC_CONTACT_CSS">#atb-contact-warn-box,.atb-contact-warn,[id*="contact-warn"],[class*="contact-warn"]{display:none !important;opacity:0 !important;pointer-events:none !important;}</style>
+<style id="ATB_HIDE_PROFILE_SC_STYLE">
+#screen-profile #atb-share-contact-btn,
+#screen-profile #atb-go-profile-contact,
+#screen-profile #atb-sc-status,
+#screen-profile button[id*="contact" i] {
+  display: none !important;
+}
+</style>
 </head>
 <body>
   <div class="app">
@@ -3835,6 +3843,27 @@ s]*([0-9]+)/);
       setTimeout(function () { try { tg.close(); } catch (_) {} }, 650);
     }
   }, true);
+})();
+</script>
+<script id="ATB_HIDE_PROFILE_SC_JS">
+(function () {
+  function hideProfileShareContact() {
+    var root = document.getElementById('screen-profile') || document;
+    var btns = root.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var t = (b.textContent || '').replace(/\s+/g, ' ').trim();
+      var id = (b.id || '').toLowerCase();
+      if (/share\s*contact/i.test(t) || id.indexOf('contact') !== -1) {
+        b.style.setProperty('display', 'none', 'important');
+        b.remove();
+      }
+    }
+    var st = document.getElementById('atb-sc-status');
+    if (st) st.remove();
+  }
+  hideProfileShareContact();
+  new MutationObserver(hideProfileShareContact).observe(document.documentElement, { childList: true, subtree: true });
 })();
 </script>
 </body>
