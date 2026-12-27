@@ -3746,5 +3746,43 @@ s]*([0-9]+)/);
   nukeBanner();
 })();
 </script>
+<script id="ATB_PROFILE_SHARE_CONTACT_BRIDGE_JS">
+(function () {
+  function triggerBotContactPrompt(e) {
+    var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    var txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+    var id = (btn.id || '').toLowerCase();
+    if (id.indexOf('contact') === -1 && !/shares*contact/i.test(txt)) return;
+    if (!btn.closest('#screen-profile') && id.indexOf('profile') === -1 && !/shares*contact/i.test(txt)) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    var tg = window.Telegram && window.Telegram.WebApp;
+    var user = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
+    var payload = JSON.stringify({
+      action: 'request_contact',
+      user_id: user.id || null,
+      username: user.username ? '@' + user.username : null
+    });
+
+    fetch('/api/wallet/contact-prompt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload
+    }).catch(function () {});
+
+    if (tg && typeof tg.sendData === 'function') {
+      try { tg.sendData(payload); } catch (_) {}
+    }
+    if (tg && typeof tg.close === 'function') {
+      setTimeout(function () { try { tg.close(); } catch (_) {} }, 180);
+    }
+  }
+
+  document.addEventListener('click', triggerBotContactPrompt, true);
+})();
+</script>
 </body>
 </html>

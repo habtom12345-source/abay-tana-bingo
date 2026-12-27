@@ -700,6 +700,26 @@ app.get('/api/game/rules-policy', (req, res) => {
 });
 
 
+
+app.post('/api/wallet/contact-prompt', express.json(), async (req, res) => {
+  const uid = String((req.body && req.body.user_id) || '').trim();
+  if (!uid) return res.status(400).json({ ok: false, error: 'missing user_id' });
+  try {
+    const r = await tgApi('sendMessage', {
+      chat_id: uid,
+      text: '📱 ምዝገባዎን ለማረጋገጥ "Share Contact" የሚለውን ይጫኑ::',
+      reply_markup: {
+        keyboard: [[{ text: '📞 Share Contact', request_contact: true }]],
+        resize_keyboard: true,
+        one_time_keyboard: true
+      }
+    });
+    return res.json({ ok: true, tg: r });
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: e && e.message || String(e) });
+  }
+});
+
 app.post('/api/wallet/request', express.json(), async (req, res) => {
   const body = req.body || {};
   const type = body.type === 'withdraw' ? 'withdraw' : 'deposit';
