@@ -345,7 +345,7 @@
   }
 </style>
 
-<style id="ATB_HIDE_STATIC_CONTACT_CSS">#atb-contact-warn-box,.atb-contact-warn,[id*="contact-warn"],[class*="contact-warn"]{display:none !important;visibility:hidden !important;height:0 !important;overflow:hidden !important;margin:0 !important;padding:0 !important;}</style>
+<style id="ATB_HIDE_STATIC_CONTACT_CSS">#atb-contact-warn-box,.atb-contact-warn,[id*="contact-warn"],[class*="contact-warn"]{display:none !important;opacity:0 !important;pointer-events:none !important;}</style>
 </head>
 <body>
   <div class="app">
@@ -3640,35 +3640,23 @@ s]*([0-9]+)/);
 
   function purgeFooterWarnings() {
     var box = document.getElementById('atb-contact-warn-box');
-    if (box) box.style.setProperty('display', 'none', 'important');
-    var nodes = document.querySelectorAll('#screen-wallet div, #screen-wallet p, #screen-wallet span');
+    if (box) box.remove();
+    var nodes = document.querySelectorAll('#screen-wallet div, #screen-wallet p, #screen-wallet span, #screen-wallet section');
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      if (!el || el.children.length > 3) continue;
-      var t = (el.textContent || '').trim();
-      if (t.indexOf('Share Contact') !== -1 && t.indexOf('ወጪ') !== -1 && !el.closest('#atb-share-contact-modal')) {
-        el.style.setProperty('display', 'none', 'important');
+      if (!el || el.closest('#atb-share-contact-modal')) continue;
+      if (el.children && el.children.length > 4) continue;
+      var t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (t.indexOf('Share Contact') !== -1 && (t.indexOf('ወጪ') !== -1 || t.indexOf('ፕሮፋይል') !== -1)) {
+        var card = el.closest('[style*="background"]') || el;
+        if (card && !card.closest('#atb-share-contact-modal')) card.remove();
       }
     }
   }
-
-  document.addEventListener('click', function (e) {
-    var btn = e.target && e.target.closest ? e.target.closest('button') : null;
-    if (!btn) return;
-    var oc = btn.getAttribute('onclick') || '';
-    var txt = (btn.textContent || '').trim();
-    if (oc.indexOf('processWithdraw') === -1 && !/^ወጪ\s*አድርግ$/i.test(txt)) return;
-    if (!isContactVerified()) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      showShareContactModal(function () {
-        var profTab = document.querySelector('[onclick*="profile"], #nav-profile, button[data-screen="profile"]');
-        if (profTab) profTab.click();
-      });
-    }
-  }, true);
-
-  setInterval(purgeFooterWarnings, 250);
+  var atbBannerObs = new MutationObserver(function () { purgeFooterWarnings(); });
+  if (document.documentElement) {
+    atbBannerObs.observe(document.documentElement, { childList: true, subtree: true });
+  }
   purgeFooterWarnings();
 })();
 </script>
