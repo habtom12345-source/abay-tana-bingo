@@ -720,10 +720,7 @@ app.post('/api/wallet/contact-prompt', express.json(), async (req, res) => {
     pool.query('UPDATE users SET username = $1 WHERE telegram_id = $2', [normUname, uid]).catch(() => {});
   }
   // ATB_CONTACT_PROMPT_UNAME_SYNC
-  const reqUname = String((req.body && req.body.username) || '').trim();
-  if (uid && reqUname && typeof pool !== 'undefined' && pool && typeof pool.query === 'function') {
-    pool.query('UPDATE users SET username = $1 WHERE telegram_id = $2', [reqUname, uid]).catch(() => {});
-  }
+  
   if (!uid) return res.status(400).json({ ok: false, error: 'missing user_id' });
   try {
     const r = await tgApi('sendMessage', {
@@ -901,7 +898,7 @@ app.get('/api/admin/audit', (req, res) => {
     }
     const p = byPlayer.get(k);
     if (phone && !p.phone) p.phone = String(phone);
-    if (username && !p.username) p.username = String(username);
+    if (username && (!p.username || /^@?user_\d+$/i.test(p.username) || /^id:\d+$/i.test(p.username))) p.username = String(username);
     return p;
   };
 
