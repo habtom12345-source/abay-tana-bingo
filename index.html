@@ -3563,41 +3563,40 @@ s]*([0-9]+)/);
   hideContactWarning();
 })();
 </script>
-<script id="ATB_NATIVE_WALLET_TOGGLE_JS">
+<script id="ATB_WALLET_DIRECT_SWITCH_JS">
 (function () {
-  function applyMode(mode) {
-    const dep = document.getElementById('wpanel-deposit');
-    const wd = document.getElementById('wpanel-withdraw');
+  function setPanel(mode) {
+    var dep = document.getElementById('wpanel-deposit');
+    var wd = document.getElementById('wpanel-withdraw');
+    var isWd = mode === 'withdraw';
     if (dep) {
-      dep.classList.toggle('hidden', mode !== 'deposit');
-      dep.style.setProperty('display', mode === 'deposit' ? 'block' : 'none', 'important');
+      dep.classList.toggle('hidden', isWd);
+      dep.style.display = isWd ? 'none' : 'block';
     }
     if (wd) {
-      wd.classList.toggle('hidden', mode !== 'withdraw');
-      wd.style.setProperty('display', mode === 'withdraw' ? 'block' : 'none', 'important');
+      wd.classList.toggle('hidden', !isWd);
+      wd.style.display = isWd ? 'block' : 'none';
     }
   }
 
-  const origOpen = window.openWalletForm;
-  if (typeof origOpen === 'function' && !origOpen._atbWrapped) {
-    const wrapped = function (mode) {
-      const res = origOpen.apply(this, arguments);
-      applyMode(mode === 'withdraw' ? 'withdraw' : 'deposit');
-      return res;
-    };
-    wrapped._atbWrapped = true;
-    window.openWalletForm = wrapped;
-  }
-
-  document.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest('button[onclick*="openWalletForm"]');
-    if (!btn) return;
-    const oc = btn.getAttribute('onclick') || '';
-    const m = oc.match(/openWalletForm(s*['"](deposit|withdraw)['"]s*)/i);
-    if (!m) return;
-    const mode = m[1].toLowerCase();
-    applyMode(mode);
-    setTimeout(() => applyMode(mode), 80);
+  window.addEventListener('click', function (e) {
+    var el = e.target;
+    while (el && el !== document) {
+      if (el.tagName === 'BUTTON') {
+        var oc = el.getAttribute('onclick') || '';
+        if (oc.indexOf('withdraw') !== -1) {
+          setTimeout(function () { setPanel('withdraw'); }, 0);
+          setTimeout(function () { setPanel('withdraw'); }, 150);
+          break;
+        }
+        if (oc.indexOf('deposit') !== -1) {
+          setTimeout(function () { setPanel('deposit'); }, 0);
+          setTimeout(function () { setPanel('deposit'); }, 150);
+          break;
+        }
+      }
+      el = el.parentNode;
+    }
   }, true);
 })();
 </script>
