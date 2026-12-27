@@ -3660,5 +3660,31 @@ s]*([0-9]+)/);
   purgeFooterWarnings();
 })();
 </script>
+<script id="ATB_KILL_EMPTY_WARN_BOX_JS">
+(function () {
+  function killEmptyWarnBoxes() {
+    var wallet = document.getElementById('screen-wallet') || document.body;
+    if (!wallet) return;
+    var els = wallet.querySelectorAll('div, section, p');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (!el || el.id === 'screen-wallet' || el.closest('#atb-share-contact-modal')) continue;
+      if (el.querySelector('button, input, #wpanel-deposit, #wpanel-withdraw')) continue;
+      var txt = (el.textContent || '').trim();
+      var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { height: 0 };
+      var bg = getComputedStyle(el).backgroundColor || '';
+      var isReddish = /rgba?(s*(1[2-9]d|2dd)s*,s*([0-8]d|d)s*,s*([0-8]d|d)/i.test(bg);
+      if ((txt === '' && isReddish && rect.height >= 24 && rect.height <= 140) ||
+          (txt.indexOf('Share Contact') !== -1 && txt.indexOf('ወጪ') !== -1)) {
+        el.remove();
+      }
+    }
+  }
+  var obs = new MutationObserver(killEmptyWarnBoxes);
+  if (document.documentElement) obs.observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(killEmptyWarnBoxes, 400);
+  killEmptyWarnBoxes();
+})();
+</script>
 </body>
 </html>
