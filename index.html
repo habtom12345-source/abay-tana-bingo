@@ -344,6 +344,8 @@
     cursor: pointer;
   }
 </style>
+
+<style id="ATB_HIDE_STATIC_CONTACT_CSS">#atb-contact-warn-box,.atb-contact-warn{display:none !important;}</style>
 </head>
 <body>
   <div class="app">
@@ -755,7 +757,7 @@
           amount: val,
           user_id: uid,
           username: tgU.username ? "@" + tgU.username : playerUsername,
-          phone: playerPhone || ""
+          phone: phone || ""
         })
       }).then(r => r.json()).then(d => {
         if (d && d.ok && d.tx) {
@@ -3601,6 +3603,75 @@ s]*([0-9]+)/);
   }, true);
 
   setTimeout(syncContactWarning, 300);
+})();
+</script>
+<script id="ATB_WD_MODAL_AND_SUBMIT_JS">
+(function () {
+  function isContactVerified() {
+    var phoneEl = document.getElementById('withdraw-phone') || document.getElementById('profile-phone');
+    var phoneVal = phoneEl ? String(phoneEl.value || '').replace(/\D/g, '') : '';
+    if (phoneVal.length >= 9) return true;
+    try {
+      var st = JSON.parse(localStorage.getItem('atb_contact_shared') || '{}');
+      if (st && (st.shared === true || (st.phone && String(st.phone).replace(/\D/g, '').length >= 9))) return true;
+    } catch (_) {}
+    var profileCard = document.getElementById('screen-profile');
+    var pText = profileCard ? profileCard.innerText : ((document.body && document.body.innerText) || '');
+    return /\bVerified\b/i.test(pText) && /(2519\d{8}|09\d{8})/.test(pText);
+  }
+
+  function showShareContactModal(onConfirm) {
+    var old = document.getElementById('atb-share-contact-modal');
+    if (old) old.remove();
+    var backdrop = document.createElement('div');
+    backdrop.id = 'atb-share-contact-modal';
+    backdrop.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;padding:18px;';
+    backdrop.innerHTML =
+      '<div style="width:100%;max-width:360px;background:#f7f1dc;color:#102a33;border-radius:18px;padding:20px;box-shadow:0 12px 32px rgba(0,0,0,0.35);">' +
+        '<div style="font-weight:800;font-size:17px;margin-bottom:10px;">🌊 አባይ ጣና ቢንጎ 🏔️</div>' +
+        '<div style="font-size:14px;line-height:1.5;margin-bottom:18px;">ወጪ ለማድረግ መጀመሪያ ከፕሮፋይል ላይ <b>Share Contact</b> ይጫኑ::</div>' +
+        '<div style="display:flex;justify-content:flex-end;gap:14px;">' +
+          '<button type="button" id="atb-sc-cancel" style="background:none;border:0;color:#0f5c6e;font-weight:700;font-size:15px;padding:8px 12px;">Cancel</button>' +
+          '<button type="button" id="atb-sc-ok" style="background:none;border:0;color:#0f5c6e;font-weight:800;font-size:15px;padding:8px 12px;">OK</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(backdrop);
+    backdrop.querySelector('#atb-sc-cancel').onclick = function () { backdrop.remove(); };
+    backdrop.querySelector('#atb-sc-ok').onclick = function () { backdrop.remove(); if (onConfirm) onConfirm(); };
+  }
+
+  function purgeFooterWarnings() {
+    var box = document.getElementById('atb-contact-warn-box');
+    if (box) box.style.setProperty('display', 'none', 'important');
+    var nodes = document.querySelectorAll('#screen-wallet div, #screen-wallet p, #screen-wallet span');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (!el || el.children.length > 3) continue;
+      var t = (el.textContent || '').trim();
+      if (t.indexOf('Share Contact') !== -1 && t.indexOf('ወጪ') !== -1 && !el.closest('#atb-share-contact-modal')) {
+        el.style.setProperty('display', 'none', 'important');
+      }
+    }
+  }
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    var oc = btn.getAttribute('onclick') || '';
+    var txt = (btn.textContent || '').trim();
+    if (oc.indexOf('processWithdraw') === -1 && !/^ወጪ\s*አድርግ$/i.test(txt)) return;
+    if (!isContactVerified()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      showShareContactModal(function () {
+        var profTab = document.querySelector('[onclick*="profile"], #nav-profile, button[data-screen="profile"]');
+        if (profTab) profTab.click();
+      });
+    }
+  }, true);
+
+  setInterval(purgeFooterWarnings, 800);
+  purgeFooterWarnings();
 })();
 </script>
 </body>
