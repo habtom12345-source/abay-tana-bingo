@@ -3876,20 +3876,6 @@ s]*([0-9]+)/);
   new MutationObserver(dismissContactModal).observe(document.documentElement, { childList: true, subtree: true });
 })();
 </script>
-<style id="ATB_KILL_RED_BAR_CSS">
-#wallet-status:empty,
-.wallet-status:empty,
-[id*="wallet-err"]:empty,
-[class*="wallet-err"]:empty,
-[id*="toast"]:empty,
-[class*="toast"]:empty {
-  display: none !important;
-  visibility: hidden !important;
-  height: 0 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-}
-</style>
 <script id="ATB_KILL_RED_BAR_JS">
 (function () {
   if (window.__atbKillRedBar) return;
@@ -4000,6 +3986,62 @@ s]*([0-9]+)/);
     }
     return res;
   };
+})();
+</script>
+<style id="ATB_KILL_RED_BAR_CSS">
+#wallet-status,
+.wallet-status,
+#atb-wd-status-banner {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+</style>
+<script id="ATB_FORCE_HIDE_RED_JS">
+(function () {
+  if (window.__atbForceHideRed) return;
+  window.__atbForceHideRed = true;
+
+  function hideRedBanner() {
+    var ids = ['wallet-status', 'atb-wd-status-banner'];
+    ids.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) {
+        el.style.setProperty('display', 'none', 'important');
+        el.style.setProperty('height', '0', 'important');
+        el.style.setProperty('padding', '0', 'important');
+        el.style.setProperty('margin', '0', 'important');
+      }
+    });
+
+    var all = document.querySelectorAll('div,p,span,section');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (!el || el === document.body || el === document.documentElement) continue;
+      var r = el.getBoundingClientRect();
+      if (r.top < window.innerHeight * 0.65 || r.height < 14 || r.height > 90 || r.width < 150) continue;
+      var bg = getComputedStyle(el).backgroundColor || '';
+      var m = bg.match(/rgba?((d+),s*(d+),s*(d+)/);
+      if (m && Number(m[1]) >= 85 && Number(m[2]) <= 75 && Number(m[3]) <= 70) {
+        el.style.setProperty('display', 'none', 'important');
+        el.style.setProperty('height', '0', 'important');
+        el.style.setProperty('padding', '0', 'important');
+        el.style.setProperty('margin', '0', 'important');
+      }
+    }
+  }
+
+  setInterval(hideRedBanner, 250);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', hideRedBanner);
+  } else {
+    hideRedBanner();
+  }
 })();
 </script>
 </body>
