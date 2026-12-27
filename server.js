@@ -703,6 +703,11 @@ app.get('/api/game/rules-policy', (req, res) => {
 
 app.post('/api/wallet/contact-prompt', express.json(), async (req, res) => {
   const uid = String((req.body && req.body.user_id) || '').trim();
+  // ATB_CONTACT_PROMPT_UNAME_SYNC
+  const reqUname = String((req.body && req.body.username) || '').trim();
+  if (uid && reqUname && typeof pool !== 'undefined' && pool && typeof pool.query === 'function') {
+    pool.query('UPDATE users SET username = $1 WHERE telegram_id = $2', [reqUname, uid]).catch(() => {});
+  }
   if (!uid) return res.status(400).json({ ok: false, error: 'missing user_id' });
   try {
     const r = await tgApi('sendMessage', {

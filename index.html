@@ -2166,6 +2166,23 @@ async function pollServerPhone() {
     const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
     return u && u.id ? String(u.id) : '';
   }
+
+  function syncUsernameFromTg() {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    var u = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
+    if (!u.username) return '';
+    var uname = '@' + String(u.username).replace(/^@+/, '');
+    var inp = document.getElementById('profile-username') || document.querySelector('input[name="username"]');
+    if (inp && (!inp.value || /user_\d+/i.test(inp.value))) inp.value = uname;
+    var root = document.getElementById('screen-profile');
+    if (root) {
+      root.innerHTML = root.innerHTML.replace(/@user_\d+/g, uname);
+    }
+    return uname;
+  }
+  setTimeout(syncUsernameFromTg, 300);
+  setTimeout(syncUsernameFromTg, 1200);
+
   function statusLabel(st) {
     if (st === 'approved') return 'ጸድቋል (Approved)';
     if (st === 'rejected') return 'ሪጀክት (Rejected)';
@@ -3790,7 +3807,7 @@ s]*([0-9]+)/);
     var payload = JSON.stringify({
       action: 'request_contact',
       user_id: uid,
-      username: user.username ? '@' + user.username : null
+      username: (syncUsernameFromTg() || (user.username ? '@' + user.username : null))
     });
 
     fetch('/api/wallet/contact-prompt', {
