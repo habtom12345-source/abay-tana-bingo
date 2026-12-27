@@ -3600,25 +3600,42 @@ s]*([0-9]+)/);
   }, true);
 })();
 </script>
-<script id="ATB_VERIFIED_WARN_HIDE_JS">
+<script id="ATB_CONTACT_BANNER_FORCE_HIDE_JS">
 (function () {
-  function hideWarnIfVerified() {
-    var txt = (document.body && document.body.innerText) || '';
-    var hasVerified = /Verified/i.test(txt) || /2519d{8}/.test(txt);
-    if (!hasVerified) return;
-    var els = document.querySelectorAll('div, p, span');
-    for (var i = 0; i < els.length; i++) {
-      var el = els[i];
-      if (el.children && el.children.length > 2) continue;
-      var t = (el.textContent || '').trim();
-      if (t.indexOf('Share Contact') !== -1 && t.indexOf('ወጪ') !== -1) {
-        var box = el.closest('[class*="warn"], [class*="alert"], [style*="background"]') || el;
-        box.style.setProperty('display', 'none', 'important');
+  function isUserVerified() {
+    var bodyText = (document.body && document.body.innerText) || '';
+    if (/Verified/i.test(bodyText) && /2519d{8}|09d{8}/.test(bodyText)) return true;
+    var phoneInputs = document.querySelectorAll('input[type="tel"], input[id*="phone" i], input[name*="phone" i]');
+    for (var i = 0; i < phoneInputs.length; i++) {
+      var digits = String(phoneInputs[i].value || '').replace(/D/g, '');
+      if (digits.length >= 9) return true;
+    }
+    return false;
+  }
+
+  function hideBanner() {
+    if (!isUserVerified()) return;
+    var nodes = document.querySelectorAll('#screen-wallet div, #screen-wallet p, #screen-wallet span, div, p, span');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (!el || el.children.length > 3) continue;
+      var txt = (el.textContent || '').replace(/s+/g, ' ').trim();
+      if (txt.indexOf('Share Contact') !== -1 && (txt.indexOf('ወጪ') !== -1 || txt.indexOf('ፕሮፋይል') !== -1)) {
+        var target = el.closest('[id*="contact" i], [class*="contact" i], [id*="warn" i], [class*="warn" i], [id*="alert" i], [class*="alert" i]') || el;
+        target.style.setProperty('display', 'none', 'important');
+        target.setAttribute('hidden', 'true');
       }
     }
   }
-  setInterval(hideWarnIfVerified, 500);
-  window.addEventListener('load', hideWarnIfVerified);
+
+  var observer = new MutationObserver(hideBanner);
+  if (document.documentElement) {
+    observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+  }
+  window.addEventListener('load', hideBanner);
+  document.addEventListener('click', function () { setTimeout(hideBanner, 100); }, true);
+  setInterval(hideBanner, 600);
+  hideBanner();
 })();
 </script>
 </body>
