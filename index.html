@@ -140,6 +140,7 @@
     .wallet-bal-amt { font-size: 24px; font-weight: 900; color: #ffe066; }
     .wallet-action-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
     .wallet-panel { background: rgba(2, 26, 36, 0.6); border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.wallet-panel.hidden { display: none !important; }
     .telebirr-target-box { background: rgba(16, 185, 129, 0.18); border: 1px dashed #6ee7b7; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 12px; line-height: 1.5; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .copy-mini-btn { background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.35); color: #ffe066; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 800; cursor: pointer; }
     .field-lbl { display: block; font-size: 12px; font-weight: 800; color: #ffe066; margin-bottom: 5px; }
@@ -3569,30 +3570,34 @@ s]*([0-9]+)/);
     const wd = document.getElementById('wpanel-withdraw');
     if (dep) {
       dep.classList.toggle('hidden', mode !== 'deposit');
-      dep.style.setProperty('display', mode === 'deposit' ? '' : 'none', 'important');
+      dep.style.setProperty('display', mode === 'deposit' ? 'block' : 'none', 'important');
     }
     if (wd) {
       wd.classList.toggle('hidden', mode !== 'withdraw');
-      wd.style.setProperty('display', mode === 'withdraw' ? '' : 'none', 'important');
+      wd.style.setProperty('display', mode === 'withdraw' ? 'block' : 'none', 'important');
     }
-    const root = (dep && dep.parentElement) || (wd && wd.parentElement);
-    if (root) root.setAttribute('data-atb-wallet-mode', mode);
+  }
+
+  const origOpen = window.openWalletForm;
+  if (typeof origOpen === 'function' && !origOpen._atbWrapped) {
+    const wrapped = function (mode) {
+      const res = origOpen.apply(this, arguments);
+      applyMode(mode === 'withdraw' ? 'withdraw' : 'deposit');
+      return res;
+    };
+    wrapped._atbWrapped = true;
+    window.openWalletForm = wrapped;
   }
 
   document.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest('button');
+    const btn = e.target && e.target.closest('button[onclick*="openWalletForm"]');
     if (!btn) return;
     const oc = btn.getAttribute('onclick') || '';
-    const txt = (btn.textContent || '').trim();
-    let mode = null;
     const m = oc.match(/openWalletForm(s*['"](deposit|withdraw)['"]s*)/i);
-    if (m) mode = m[1].toLowerCase();
-    else if (/ወጪ|withdraw/i.test(txt) && !/ወጪ ጠይቅ/i.test(txt)) mode = 'withdraw';
-    else if (/ገቢs*(deposit)|^ገቢ$/i.test(txt)) mode = 'deposit';
-    if (!mode) return;
-
+    if (!m) return;
+    const mode = m[1].toLowerCase();
     applyMode(mode);
-    [50, 200, 600].forEach((ms) => setTimeout(() => applyMode(mode), ms));
+    setTimeout(() => applyMode(mode), 80);
   }, true);
 })();
 </script>
