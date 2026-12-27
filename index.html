@@ -2743,8 +2743,8 @@ async function pollServerPhone() {
       n.id = 'atb-wd-contact-notice';
       n.className = 'atb-wd-contact-notice';
       n.innerHTML =
-        '<span>⚠️ ወጪ ለማድረግ መጀመሪያ ከፕሮፋይል ላይ <b>Share Contact</b> ይጫኑ።</span>' +
-        '<button type="button" id="atb-go-profile-contact">Share Contact</button>';
+        '<div id="atb-contact-warn-box">' + '<span>⚠️ ወጪ ለማድረግ መጀመሪያ ከፕሮፋይል ላይ <b>Share Contact</b> ይጫኑ።</span>' +
+        '<button type="button" id="atb-go-profile-contact">Share Contact</button>' + '</div>';
       w.appendChild(n);
       n.querySelector('#atb-go-profile-contact').addEventListener('click', () => {
         const tab = Array.from(document.querySelectorAll('button, [onclick*="profile"], [onclick*="Profile"]')).find((el) =>
@@ -3579,63 +3579,28 @@ s]*([0-9]+)/);
     }
   }
 
+  function syncContactWarning() {
+    var box = document.getElementById('atb-contact-warn-box');
+    if (!box) return;
+    var t = (document.body && document.body.innerText) || '';
+    var verified = /Verified/i.test(t) || /(2519d{8}|09d{8})/.test(t);
+    box.style.display = verified ? 'none' : '';
+  }
+
   window.addEventListener('click', function (e) {
-    var el = e.target;
-    while (el && el !== document) {
-      if (el.tagName === 'BUTTON') {
-        var oc = el.getAttribute('onclick') || '';
-        if (oc.indexOf('withdraw') !== -1) {
-          setTimeout(function () { setPanel('withdraw'); }, 0);
-          setTimeout(function () { setPanel('withdraw'); }, 150);
-          break;
-        }
-        if (oc.indexOf('deposit') !== -1) {
-          setTimeout(function () { setPanel('deposit'); }, 0);
-          setTimeout(function () { setPanel('deposit'); }, 150);
-          break;
-        }
-      }
-      el = el.parentNode;
+    var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    var oc = btn.getAttribute('onclick') || '';
+    if (oc.indexOf('withdraw') !== -1) {
+      setPanel('withdraw');
+      requestAnimationFrame(function () { setPanel('withdraw'); syncContactWarning(); });
+    } else if (oc.indexOf('deposit') !== -1) {
+      setPanel('deposit');
+      requestAnimationFrame(function () { setPanel('deposit'); syncContactWarning(); });
     }
   }, true);
-})();
-</script>
-<script id="ATB_CONTACT_BANNER_FORCE_HIDE_JS">
-(function () {
-  function isUserVerified() {
-    var bodyText = (document.body && document.body.innerText) || '';
-    if (/Verified/i.test(bodyText) && /2519d{8}|09d{8}/.test(bodyText)) return true;
-    var phoneInputs = document.querySelectorAll('input[type="tel"], input[id*="phone" i], input[name*="phone" i]');
-    for (var i = 0; i < phoneInputs.length; i++) {
-      var digits = String(phoneInputs[i].value || '').replace(/D/g, '');
-      if (digits.length >= 9) return true;
-    }
-    return false;
-  }
 
-  function hideBanner() {
-    if (!isUserVerified()) return;
-    var nodes = document.querySelectorAll('#screen-wallet div, #screen-wallet p, #screen-wallet span, div, p, span');
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      if (!el || el.children.length > 3) continue;
-      var txt = (el.textContent || '').replace(/s+/g, ' ').trim();
-      if (txt.indexOf('Share Contact') !== -1 && (txt.indexOf('ወጪ') !== -1 || txt.indexOf('ፕሮፋይል') !== -1)) {
-        var target = el.closest('[id*="contact" i], [class*="contact" i], [id*="warn" i], [class*="warn" i], [id*="alert" i], [class*="alert" i]') || el;
-        target.style.setProperty('display', 'none', 'important');
-        target.setAttribute('hidden', 'true');
-      }
-    }
-  }
-
-  var observer = new MutationObserver(hideBanner);
-  if (document.documentElement) {
-    observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
-  }
-  window.addEventListener('load', hideBanner);
-  document.addEventListener('click', function () { setTimeout(hideBanner, 100); }, true);
-  setInterval(hideBanner, 600);
-  hideBanner();
+  setTimeout(syncContactWarning, 300);
 })();
 </script>
 </body>
