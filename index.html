@@ -3876,31 +3876,60 @@ s]*([0-9]+)/);
   new MutationObserver(dismissContactModal).observe(document.documentElement, { childList: true, subtree: true });
 })();
 </script>
-<script id="ATB_WD_CLEAN_FIX_JS">
+<style id="ATB_KILL_RED_BAR_CSS">
+#wallet-status:empty,
+.wallet-status:empty,
+[id*="wallet-err"]:empty,
+[class*="wallet-err"]:empty,
+[id*="toast"]:empty,
+[class*="toast"]:empty {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+</style>
+<script id="ATB_KILL_RED_BAR_JS">
 (function () {
-  if (window.__atbWdCleanFixed) return;
-  window.__atbWdCleanFixed = true;
+  if (window.__atbKillRedBar) return;
+  window.__atbKillRedBar = true;
 
-  function hideEmptyRedBars() {
-    var nodes = Array.from(document.querySelectorAll('div,p,span'));
-    nodes.forEach(function (el) {
-      if (!el || el === document.body || el === document.documentElement) return;
-      if (el.id === 'atb-wd-status-banner' || el.id === 'wallet-status') return;
-      var txt = (el.textContent || '').trim();
+  function nukeEmptyRedBars() {
+    var els = document.querySelectorAll('div,p,span,section');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (!el || el === document.body || el === document.documentElement) continue;
+      if (el.id === 'atb-wd-status-banner') continue;
+      var txt = (el.textContent || '').replace(/s+/g, '');
       var r = el.getBoundingClientRect();
       var cs = getComputedStyle(el);
       var bg = cs.backgroundColor || '';
-      var isRed = /rgb(1[1-9]d,s*[0-6]d,s*[0-5]d)|rgba(1[1-9]d/.test(bg);
-      if (txt === '' && isRed && r.width > 160 && r.height >= 20 && r.height <= 90 && r.top > window.innerHeight * 0.65) {
-        el.style.display = 'none';
+      var rgba = bg.match(/rgba?((d+),s*(d+),s*(d+)/);
+      var reddish = rgba && Number(rgba[1]) > 95 && Number(rgba[2]) < 85 && Number(rgba[3]) < 75;
+      if (txt === '' && reddish && r.width > 120 && r.height >= 14 && r.height <= 120 && r.top > window.innerHeight * 0.55) {
+        el.style.setProperty('display', 'none', 'important');
+        el.style.setProperty('opacity', '0', 'important');
+        el.style.setProperty('height', '0', 'important');
+        el.style.setProperty('padding', '0', 'important');
+        el.style.setProperty('margin', '0', 'important');
       }
-    });
+    }
+    var btns = document.querySelectorAll('button');
+    for (var j = 0; j < btns.length; j++) {
+      var b = btns[j];
+      var bt = (b.textContent || '').trim();
+      if (bt.indexOf('ወጭ አድርግ') !== -1 || bt.toLowerCase().indexOf('withdraw') !== -1) {
+        b.disabled = false;
+        b.removeAttribute('disabled');
+        b.style.pointerEvents = 'auto';
+        b.style.opacity = '1';
+      }
+    }
   }
 
   function showToast(msg, isErr) {
-    hideEmptyRedBars();
-    var ws = document.getElementById('wallet-status');
-    if (ws) ws.textContent = msg;
+    nukeEmptyRedBars();
     var bar = document.getElementById('atb-wd-status-banner');
     if (!bar) {
       bar = document.createElement('div');
@@ -3910,15 +3939,39 @@ s]*([0-9]+)/);
     }
     bar.textContent = msg;
     bar.style.display = 'block';
+    bar.style.opacity = '1';
     bar.style.background = isErr ? '#8b261d' : '#1b6b43';
-    clearTimeout(window.__atbWdToastTimer);
-    window.__atbWdToastTimer = setTimeout(function () {
+    clearTimeout(window.__atbWdTimer);
+    window.__atbWdTimer = setTimeout(function () {
       bar.style.display = 'none';
     }, 4500);
   }
 
-  setInterval(hideEmptyRedBars, 600);
-  document.addEventListener('DOMContentLoaded', hideEmptyRedBars);
+  setInterval(nukeEmptyRedBars, 400);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', nukeEmptyRedBars);
+  } else {
+    nukeEmptyRedBars();
+  }
+
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    var label = (btn.textContent || '').trim();
+    if (label.indexOf('ወጭ አድርግ') === -1) return;
+    if (typeof window.processWithdraw === 'function') {
+      try {
+        var r = window.processWithdraw();
+        if (r && typeof r.catch === 'function') {
+          r.catch(function (e) {
+            showToast('ወጭ ስህተት: ' + (e && e.message ? e.message : 'failed'), true);
+          });
+        }
+      } catch (e) {
+        showToast('ወጭ ስህተት: ' + (e && e.message ? e.message : 'failed'), true);
+      }
+    }
+  }, true);
 
   var origFetch = window.fetch;
   window.fetch = async function (input, init) {
@@ -3927,68 +3980,25 @@ s]*([0-9]+)/);
     try {
       if (init && typeof init.body === 'string') bodyObj = JSON.parse(init.body);
     } catch (_) {}
+    var isWd =
+      url.indexOf('/api/wallet/withdraw') !== -1 ||
+      (url.indexOf('/api/wallet/request') !== -1 && bodyObj && bodyObj.type === 'withdraw');
 
-    var isWdReq = url.indexOf('/api/wallet/request') !== -1 && bodyObj && bodyObj.type === 'withdraw';
-    var isWdDirect = url.indexOf('/api/wallet/withdraw') !== -1;
-
-    if (isWdReq) {
-      var res = await origFetch.apply(this, arguments);
+    var res = await origFetch.apply(this, arguments);
+    if (isWd) {
       var raw = '';
       try { raw = await res.clone().text(); } catch (_) {}
       var data = null;
       try { data = raw ? JSON.parse(raw) : null; } catch (_) {}
-
+      var amt = (data && data.tx && data.tx.amount != null) ? data.tx.amount : (bodyObj && bodyObj.amount ? bodyObj.amount : '');
       if (res.ok && (!data || data.ok !== false)) {
-        var amtOk = (data && data.tx && data.tx.amount != null) ? data.tx.amount : (bodyObj.amount || '');
-        showToast(amtOk ? ('የ' + amtOk + ' ብር ወጭ ጥያቄዎ ተልኳል') : 'የወጭ ጥያቄዎ ተልኳል', false);
-        return res;
-      }
-
-      // Fallback to /api/wallet/withdraw if /api/wallet/request blocked or missing
-      try {
-        var fbInit = Object.assign({}, init || {}, {
-          body: JSON.stringify({
-            amount: bodyObj.amount,
-            phone: bodyObj.phone || '',
-            userId: bodyObj.user_id,
-            username: bodyObj.username || ''
-          })
-        });
-        var res2 = await origFetch('/api/wallet/withdraw', fbInit);
-        var raw2 = '';
-        try { raw2 = await res2.clone().text(); } catch (_) {}
-        var d2 = null;
-        try { d2 = raw2 ? JSON.parse(raw2) : null; } catch (_) {}
-        if (res2.ok && (!d2 || d2.ok !== false)) {
-          var amt2 = (d2 && d2.tx && d2.tx.amount != null) ? d2.tx.amount : (bodyObj.amount || '');
-          showToast(amt2 ? ('የ' + amt2 + ' ብር ወጭ ጥያቄዎ ተልኳል') : 'የወጭ ጥያቄዎ ተልኳል', false);
-          return res2;
-        }
-        var err2 = (d2 && (d2.error || d2.message)) || (data && (data.error || data.message)) || raw2 || raw || ('HTTP ' + res2.status);
-        showToast('ወጭ አልተሳካም: ' + String(err2).slice(0, 140), true);
-        return res2;
-      } catch (e2) {
-        var err1 = (data && (data.error || data.message)) || raw || ('HTTP ' + res.status);
-        showToast('ወጭ አልተሳካም: ' + String(err1).slice(0, 140), true);
-        return res;
-      }
-    }
-
-    var resDirect = await origFetch.apply(this, arguments);
-    if (isWdDirect) {
-      var rawD = '';
-      try { rawD = await resDirect.clone().text(); } catch (_) {}
-      var dD = null;
-      try { dD = rawD ? JSON.parse(rawD) : null; } catch (_) {}
-      if (resDirect.ok && (!dD || dD.ok !== false)) {
-        var amtD = (dD && dD.tx && dD.tx.amount != null) ? dD.tx.amount : (bodyObj && bodyObj.amount ? bodyObj.amount : '');
-        showToast(amtD ? ('የ' + amtD + ' ብር ወጭ ጥያቄዎ ተልኳል') : 'የወጭ ጥያቄዎ ተልኳል', false);
+        showToast(amt ? ('የ' + amt + ' ብር ወጭ ጥያቄዎ ተልኳል') : 'የወጭ ጥያቄዎ ተልኳል', false);
       } else {
-        var errD = (dD && (dD.error || dD.message)) || rawD || ('HTTP ' + resDirect.status);
-        showToast('ወጭ አልተሳካም: ' + String(errD).slice(0, 140), true);
+        var err = (data && (data.error || data.message)) || raw || ('HTTP ' + res.status);
+        showToast('ወጭ አልተሳካም: ' + String(err).slice(0, 140), true);
       }
     }
-    return resDirect;
+    return res;
   };
 })();
 </script>
