@@ -3748,36 +3748,76 @@ s]*([0-9]+)/);
 </script>
 <script id="ATB_PROFILE_SHARE_CONTACT_BRIDGE_JS">
 (function () {
-  function triggerBotContactPrompt(e) {
+  function getUid() {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    var u = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
+    if (u.id) return String(u.id);
+    var txt = (document.getElementById('screen-profile') && document.getElementById('screen-profile').innerText) || '';
+    var m = txt.match(/ATB-(d+)/);
+    return m ? m[1] : '';
+  }
+
+  function showStatus(btn, msg) {
+    var box = document.getElementById('atb-sc-status');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'atb-sc-status';
+      box.style.cssText = 'margin-top:8px;font-size:13px;color:#ffd54f;text-align:center;';
+      if (btn && btn.parentElement) btn.parentElement.appendChild(box);
+    }
+    box.textContent = msg;
+  }
+
+  document.addEventListener('click', function (e) {
     var btn = e.target && e.target.closest ? e.target.closest('button') : null;
     if (!btn) return;
-    var txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
-    var id = (btn.id || '').toLowerCase();
-    if (id.indexOf('contact') === -1 && !/shares*contact/i.test(txt)) return;
-    if (!btn.closest('#screen-profile') && id.indexOf('profile') === -1 && !/shares*contact/i.test(txt)) return;
+    var txt = (btn.textContent || '').replace(/s+/g, ' ').trim();
+    if (!/shares*contact/i.test(txt)) return;
+    if (btn.closest('#atb-share-contact-modal')) return;
 
     e.preventDefault();
     e.stopImmediatePropagation();
 
     var tg = window.Telegram && window.Telegram.WebApp;
     var user = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
+    var uid = getUid();
+    if (!uid) {
+      showStatus(btn, '⚠️ User ID አልተገኘም። ከቴሌግራም ቦት ይክፈቱ።');
+      return;
+    }
+
+    showStatus(btn, '⏳ ወደ ቦቱ በመላክ ላይ...');
     var payload = JSON.stringify({
       action: 'request_contact',
-      user_id: user.id || null,
+      user_id: uid,
       username: user.username ? '@' + user.username : null
     });
 
-    fetch('/api/wallet/contact-prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(function () {});
+    fetch('/api/wallet/contact-prompt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+      keepalive: true
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.ok) {
+          showStatus(btn, '✅ ወደ ቦቱ ተልኳል። ቻቱን ይመልከቱ...');
+        } else {
+          showStatus(btn, '⚠️ ' + ((d && d.error) || 'መላክ አልተቻለም'));
+        }
+      })
+      .catch(function () {
+        showStatus(btn, '⚠️ የኔትወርክ ችግር አጋጥሟል።');
+      });
 
     if (tg && typeof tg.sendData === 'function') {
       try { tg.sendData(payload); } catch (_) {}
     }
     if (tg && typeof tg.close === 'function') {
-      setTimeout(function () { try { tg.close(); } catch (_) {} }, 450);
+      setTimeout(function () { try { tg.close(); } catch (_) {} }, 650);
     }
-  }
-
-  document.addEventListener('click', triggerBotContactPrompt, true);
+  }, true);
 })();
 </script>
 </body>
