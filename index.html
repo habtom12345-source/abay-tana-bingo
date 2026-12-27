@@ -3866,5 +3866,15 @@ s]*([0-9]+)/);
   new MutationObserver(hideProfileShareContact).observe(document.documentElement, { childList: true, subtree: true });
 })();
 </script>
+<script id="ATB_ALLOW_WITHDRAW_NO_CONTACT_JS">
+(function () {
+  function dismissContactModal() {
+    var modal = document.getElementById('atb-share-contact-modal');
+    if (modal) modal.remove();
+  }
+  dismissContactModal();
+  new MutationObserver(dismissContactModal).observe(document.documentElement, { childList: true, subtree: true });
+})();
+</script>
 </body>
 </html>
