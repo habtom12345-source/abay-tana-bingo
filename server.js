@@ -401,20 +401,7 @@ app.post('/api/wallet/withdraw', requireTelegramAuth, async (req, res) => {
     const authUid = req.tgUser && req.tgUser.id ? String(req.tgUser.id) : "";
     const payload = { ...req.body, staffName: req.body.staffName || 'habtom' };
     if (authUid) payload.userId = authUid;
-    const verifiedPhone = await getVerifiedPhoneForUser(authUid);
-    if (verifiedPhone) {
-      const reqPhone = payload.phone && typeof normalizeEtPhone === "function"
-        ? normalizeEtPhone(payload.phone)
-        : String(payload.phone || "").trim();
-      if (reqPhone && reqPhone !== verifiedPhone) {
-        return res.status(400).json({
-          ok: false,
-          error: "PHONE_MISMATCH",
-          message: "ወጪ የሚደረገው ከተረጋገጠው ስልክ ቁጥር ጋር መመሳሰል አለበት።"
-        });
-      }
-      payload.phone = verifiedPhone;
-    }
+    // ATB_WITHDRAW_NO_CONTACT_GUARD: bypassed
     const data = recordWithdrawal(payload);
     res.json({ ok: true, ...data });
   } catch (e) {
