@@ -3876,5 +3876,37 @@ s]*([0-9]+)/);
   new MutationObserver(dismissContactModal).observe(document.documentElement, { childList: true, subtree: true });
 })();
 </script>
+<script id="ATB_WITHDRAW_TOAST_MSG_JS">
+(function () {
+  if (window.__atbWithdrawToastPatched) return;
+  window.__atbWithdrawToastPatched = true;
+  const origFetch = window.fetch;
+  window.fetch = async function (input, init) {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    const res = await origFetch.apply(this, arguments);
+    if (url.indexOf('/api/wallet/withdraw') !== -1 && res.ok) {
+      let amt = '';
+      try {
+        const body = init && init.body ? JSON.parse(init.body) : null;
+        if (body && body.amount != null) amt = String(body.amount);
+      } catch (_) {}
+      const msg = amt ? ('የ' + amt + ' ብር ወጭ ጥያቄዎ ተልኳል') : 'የወጭ ጥያቄዎ ተልኳል';
+      setTimeout(function () {
+        const nodes = Array.from(document.querySelectorAll('[id*="toast"],[class*="toast"],[id*="banner"],[class*="banner"],[role="alert"]'));
+        const target = nodes.reverse().find(function (el) {
+          const r = el.getBoundingClientRect();
+          return r.width > 80 && r.height > 16 && r.top > window.innerHeight * 0.65;
+        });
+        if (target) {
+          target.textContent = msg;
+          target.style.display = 'block';
+          target.style.opacity = '1';
+        }
+      }, 60);
+    }
+    return res;
+  };
+})();
+</script>
 </body>
 </html>

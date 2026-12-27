@@ -222,10 +222,15 @@ function recordWithdrawal({ userId, method, amount, reference, staffName = DEFAU
   }
   const db = readDb();
   const uid = String(userId);
-  const current = Number(db.wallets[uid] || 0);
-  if (current < numAmount) {
-    throw new Error('Insufficient balance');
-  }
+  // ATB_WD_CACHE_SYNC
+    const cacheBal = (typeof memoryCache !== 'undefined' && memoryCache && memoryCache.wallets)
+      ? Number(memoryCache.wallets[uid] || 0)
+      : 0;
+    const current = Math.max(Number(db.wallets[uid] || 0), cacheBal);
+    if (current < numAmount) {
+      throw new Error('Insufficient balance');
+    }
+    db.wallets[uid] = current;
   const cleanRef = String(reference || '').trim();
   if (cleanRef && !db.usedRefs.includes(cleanRef)) db.usedRefs.push(cleanRef);
 
