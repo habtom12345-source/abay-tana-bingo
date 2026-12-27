@@ -345,7 +345,7 @@
   }
 </style>
 
-<style id="ATB_HIDE_STATIC_CONTACT_CSS">#atb-contact-warn-box,.atb-contact-warn{display:none !important;}</style>
+<style id="ATB_HIDE_STATIC_CONTACT_CSS">#atb-contact-warn-box,.atb-contact-warn,[id*="contact-warn"],[class*="contact-warn"]{display:none !important;visibility:hidden !important;height:0 !important;overflow:hidden !important;margin:0 !important;padding:0 !important;}</style>
 </head>
 <body>
   <div class="app">
@@ -762,9 +762,7 @@
       }).then(r => r.json()).then(d => {
         if (d && d.ok && d.tx) {
           document.getElementById("wallet-status").textContent = "⏳ የወጪ ጥያቄ #" + d.tx.id + " (" + formatBirr(val) + " ብር) ለማጽደቅ ተልኳል።";
-        } else {
-          document.getElementById("wallet-status").textContent = "⚠️ የወጪ ጥያቄውን መላክ አልተቻለም።";
-        }
+        } else { var errMsg = (d && (d.error || d.message)) || "ወጪ ጥያቄውን መላክ አልተቻለም::"; document.getElementById("wallet-status").textContent = "⚠️ " + errMsg; }
       }).catch(() => {
         document.getElementById("wallet-status").textContent = "⚠️ የኔትወርክ ችግር አጋጥሟል።";
       });
@@ -3670,7 +3668,7 @@ s]*([0-9]+)/);
     }
   }, true);
 
-  setInterval(purgeFooterWarnings, 800);
+  setInterval(purgeFooterWarnings, 250);
   purgeFooterWarnings();
 })();
 </script>
