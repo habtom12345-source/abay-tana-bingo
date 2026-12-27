@@ -3564,22 +3564,35 @@ s]*([0-9]+)/);
 </script>
 <script id="ATB_NATIVE_WALLET_TOGGLE_JS">
 (function () {
-  function syncPanels(mode) {
+  function applyMode(mode) {
     const dep = document.getElementById('wpanel-deposit');
     const wd = document.getElementById('wpanel-withdraw');
-    if (dep) dep.classList.toggle('hidden', mode !== 'deposit');
-    if (wd) wd.classList.toggle('hidden', mode !== 'withdraw');
+    if (dep) {
+      dep.classList.toggle('hidden', mode !== 'deposit');
+      dep.style.setProperty('display', mode === 'deposit' ? '' : 'none', 'important');
+    }
+    if (wd) {
+      wd.classList.toggle('hidden', mode !== 'withdraw');
+      wd.style.setProperty('display', mode === 'withdraw' ? '' : 'none', 'important');
+    }
+    const root = (dep && dep.parentElement) || (wd && wd.parentElement);
+    if (root) root.setAttribute('data-atb-wallet-mode', mode);
   }
 
   document.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest('button[onclick*="openWalletForm"]');
+    const btn = e.target && e.target.closest('button');
     if (!btn) return;
     const oc = btn.getAttribute('onclick') || '';
+    const txt = (btn.textContent || '').trim();
+    let mode = null;
     const m = oc.match(/openWalletForm(s*['"](deposit|withdraw)['"]s*)/i);
-    if (!m) return;
-    const mode = m[1].toLowerCase();
-    setTimeout(() => syncPanels(mode), 0);
-    setTimeout(() => syncPanels(mode), 120);
+    if (m) mode = m[1].toLowerCase();
+    else if (/ወጪ|withdraw/i.test(txt) && !/ወጪ ጠይቅ/i.test(txt)) mode = 'withdraw';
+    else if (/ገቢs*(deposit)|^ገቢ$/i.test(txt)) mode = 'deposit';
+    if (!mode) return;
+
+    applyMode(mode);
+    [50, 200, 600].forEach((ms) => setTimeout(() => applyMode(mode), ms));
   }, true);
 })();
 </script>
