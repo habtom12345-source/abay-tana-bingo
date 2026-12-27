@@ -72,7 +72,11 @@ function attachBotHandlers(bot, pool) {
 
     if (pool && typeof pool.query === 'function') {
       await pool.query(
-        'UPDATE users SET phone = $1, phone_verified = TRUE, username = COALESCE(NULLIF($3, ''), username) WHERE telegram_id = $2',
+        'UPDATE users
+       SET phone = $1,
+           phone_verified = TRUE,
+           username = COALESCE(NULLIF($3, ''), username)
+       WHERE telegram_id = $2 -- ATB_SAVE_CONTACT_USERNAME',
         [phone, ctx.from.id, ctx.from.username ? ("@" + ctx.from.username) : ("user_" + ctx.from.id)]
       );
     }
