@@ -125,3 +125,55 @@ async function sendContactPromptOrApp(ctx, pool, uid) {
 }
 
 module.exports = { attachBotHandlers, normalizePhone, isChannelMember };
+
+
+// ATB_MAIN_MENU_CMDS
+const ATB_MENU_COMMANDS = [
+  { command: 'start', description: 'Start / ዋና ሜኑ' },
+  { command: 'register', description: 'Register / መመዝገቢያ' },
+  { command: 'play', description: 'Play / ጨዋታ ጀምር' },
+  { command: 'deposit', description: 'Deposit / ሂሳብ አስገባ' },
+  { command: 'balance', description: 'Balance / ቀሪ ሂሳብ' },
+  { command: 'withdraw', description: 'Withdraw / ወጪ አድርግ' },
+  { command: 'transfer', description: 'Transfer / ገንዘብ አስተላልፍ' },
+  { command: 'invite', description: 'Invite / ጓደኛ ጋብዝ' },
+  { command: 'support', description: 'Support / ድጋፍ' }
+];
+
+async function atbSyncBotMenu() {
+  try {
+    if (bot && bot.telegram && typeof bot.telegram.setMyCommands === 'function') {
+      await bot.telegram.setMyCommands(ATB_MENU_COMMANDS);
+      console.log('[ATB_MENU] setMyCommands synced');
+    }
+  } catch (e) {
+    console.error('[ATB_MENU] sync error:', e && e.message ? e.message : e);
+  }
+}
+
+const ATB_WEBAPP_URL = process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL || 'https://abay-tana-bingo.onrender.com';
+
+function atbOpenMiniAppKeyboard(label) {
+  return {
+    reply_markup: {
+      inline_keyboard: [[{ text: label || '🌊 አባይ ጣና ቢንጎ ክፈት', web_app: { url: ATB_WEBAPP_URL } }]]
+    }
+  };
+}
+
+if (typeof bot !== 'undefined' && bot && typeof bot.command === 'function') {
+  bot.command('register', (ctx) => ctx.reply('📝 ምዝገባ በMini App ውስጥ ይከናወናል። 20 ብር የመጀመሪያ ቦነስ ተግባራዊ ነው።', atbOpenMiniAppKeyboard('📝 ምዝገባ / Mini App')));
+  bot.command('play', (ctx) => ctx.reply('🎮 ጨዋታ ለመጀመር ከታች ያለውን ቁልፍ ይጫኑ።', atbOpenMiniAppKeyboard('🎮 ጨዋታ ጀምር')));
+  bot.command('deposit', (ctx) => ctx.reply('⬇️ ገቢ (Deposit) ለማድረግ Mini App Wallet ይክፈቱ (ዝቅተኛ 20 ብር)።', atbOpenMiniAppKeyboard('⬇️ ገቢ አስገባ')));
+  bot.command('balance', (ctx) => ctx.reply('💼 ቀሪ ሂሳብዎን በWallet ውስጥ ይመልከቱ።', atbOpenMiniAppKeyboard('💼 ቀሪ ሂሳብ')));
+  bot.command('withdraw', (ctx) => ctx.reply('⬆️ ወጪ (Withdraw) ለማድረግ Mini App Wallet ይክፈቱ (ዝቅተኛ 200 ብር)።', atbOpenMiniAppKeyboard('⬆️ ወጪ አድርግ')));
+  bot.command('transfer', (ctx) => ctx.reply('💸 የገንዘብ ዝውውር አገልግሎት በቅርቡ በWallet ይገኛል።', atbOpenMiniAppKeyboard('💸 Wallet ክፈት')));
+  bot.command('invite', (ctx) => {
+    const uname = (ctx.botInfo && ctx.botInfo.username) ? ctx.botInfo.username : '';
+    const link = uname ? ('https://t.me/' + uname + '?start=ref_' + ctx.from.id) : ATB_WEBAPP_URL;
+    return ctx.reply('👥 ጓደኛ ይጋብዙ:\n' + link);
+  });
+  bot.command('support', (ctx) => ctx.reply('🛟 ድጋፍ ለማግኘት @habtishEthiopia12 ያነጋግሩ።'));
+}
+
+setTimeout(atbSyncBotMenu, 2500);
