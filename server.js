@@ -259,8 +259,21 @@ function drawBall(room) {
     const totalPrize = Number((totalCardsCount * room.stake * DERASH_RATE).toFixed(2));
     const sharePerWinner = Number((totalPrize / winners.length).toFixed(2));
 
-    const winnersPayload = winners.map((w) => ({
-      username: w.username,
+    
+// ATB_LATEST_USERNAMES_MAP
+const atbLatestUsernames = new Map();
+function atbResolveWinnerName(w) {
+  const raw = String((w && w.username) || '').trim();
+  const uid = String((w && (w.userId || w.telegramId || w.telegram_id)) || '').trim();
+  const mapped = uid ? atbLatestUsernames.get(uid) : '';
+  if (mapped && (!raw || /^@?user_\d+$/i.test(raw) || /^id:\d+$/i.test(raw))) {
+    return mapped;
+  }
+  return raw || mapped || (uid ? 'user_' + uid : 'Winner');
+}
+
+const winnersPayload = winners.map((w) => ({
+      username: atbResolveWinnerName(w),
       cardNum: w.cardNum,
       pattern: w.pattern,
       prize: sharePerWinner
@@ -717,7 +730,8 @@ app.post('/api/wallet/contact-prompt', express.json(), async (req, res) => {
   const rawUname = String((req.body && req.body.username) || '').trim();
   const normUname = rawUname ? (rawUname.startsWith('@') ? rawUname : '@' + rawUname) : '';
   if (uid && normUname && typeof pool !== 'undefined' && pool && typeof pool.query === 'function') {
-    pool.query('UPDATE users SET username = $1 WHERE telegram_id = $2', [normUname, uid]).catch(() => {});
+    pool.query('UPDATE users SET username = $1 WHERE telegram_id = $2', [normUname, uid]).catch(() => {})
+  if (uid && normUname && !/^@?user_\d+$/i.test(normUname)) atbLatestUsernames.set(uid, normUname);;
   }
   // ATB_CONTACT_PROMPT_UNAME_SYNC
   
