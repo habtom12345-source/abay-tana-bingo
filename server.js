@@ -403,6 +403,13 @@ app.post('/api/wallet/withdraw', requireTelegramAuth, async (req, res) => {
     if (authUid) payload.userId = authUid;
     // ATB_WITHDRAW_NO_CONTACT_GUARD: bypassed
     const data = recordWithdrawal(payload);
+      // ATB_WD_NOTIFY_STAFF
+      const wdTx = (data && (data.tx || data.transaction || data.withdraw || (data.id ? data : null))) || null;
+      if (wdTx && typeof notifyStaffTx === 'function') {
+        Promise.resolve(notifyStaffTx(wdTx))
+          .then((r) => console.log('[ATB_WD_TG] sent', wdTx.id || '', JSON.stringify(r)))
+          .catch((e) => console.error('[ATB_WD_TG] err', e && e.message || e));
+      }
     res.json({ ok: true, ...data });
   } catch (e) {
     res.status(400).json({ ok: false, error: e.message });
