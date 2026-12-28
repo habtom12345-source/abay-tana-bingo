@@ -4294,42 +4294,38 @@ s]*([0-9]+)/);
 })();
 </script>
 
+<script id="ATB_SKIP_INTERVALS_WHILE_TYPING">window.__atbSkipIntervalsWhileTyping=true;</script>
 
 
-
-<script id="ATB_CLEAN_PASTE_AND_PROFILE_KB">
+<script id="ATB_WALLET_PROFILE_KB_CLEAN">
 (function () {
-  if (window.__atbCleanPasteProfileKb) return;
-  window.__atbCleanPasteProfileKb = true;
+  if (window.__atbWalletProfileKbClean) return;
+  window.__atbWalletProfileKbClean = true;
 
-  function unlockEl(el) {
+  function unlockInput(el) {
     if (!el || !el.tagName) return;
-    const tag = el.tagName.toUpperCase();
-    if (tag !== 'INPUT' && tag !== 'TEXTAREA') return;
+    const t = el.tagName.toUpperCase();
+    if (t !== 'INPUT' && t !== 'TEXTAREA') return;
     el.removeAttribute('readonly');
     el.removeAttribute('disabled');
     el.readOnly = false;
     el.disabled = false;
-    el.style.pointerEvents = 'auto';
   }
 
-  function findRefBox() {
+  function findRefInput() {
     return document.getElementById('deposit-ref') ||
       document.querySelector('input[placeholder*="FT26352A1B2C"], input[placeholder*="Transaction"], input[name*="ref"]');
   }
 
-  // Keep Paste minimal: fill target input directly without rendering a second box
+  // Direct clipboard paste without extra boxes or focusout loops
   document.addEventListener('click', async (e) => {
     const btn = e.target && e.target.closest && e.target.closest('button');
     if (!btn) return;
     if (!/^s*pastes*$/i.test(btn.textContent || '')) return;
-
-    const target = findRefBox();
+    const target = findRefInput();
     if (!target) return;
-
     e.preventDefault();
-    unlockEl(target);
-
+    unlockInput(target);
     if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
       try {
         const txt = (await navigator.clipboard.readText() || '').trim();
@@ -4341,211 +4337,11 @@ s]*([0-9]+)/);
         }
       } catch (_) {}
     }
-
-    const oldBar = document.getElementById('atb-inline-paste-bar');
-    if (oldBar) oldBar.remove();
     target.focus();
   }, true);
 
-  // Unlock Wallet & Profile inputs on touch/focus without hijacking blur()
-  document.addEventListener('touchstart', (e) => {
-    const el = e.target && e.target.closest && e.target.closest('input, textarea');
-    if (el) unlockEl(el);
-  }, { passive: true, capture: true });
-
   document.addEventListener('focusin', (e) => {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
-      unlockEl(e.target);
-    }
-  }, true);
-})();
-</script>
-
-
-<script id="ATB_SAFE_BLUR_GUARD_V4">
-(function () {
-  if (window.__atbSafeBlurGuardV4) return;
-  window.__atbSafeBlurGuardV4 = true;
-
-  let lastFocusEl = null;
-  let lastFocusAt = 0;
-  let userPointerDownAt = 0;
-
-  function isEditable(el) {
-    if (!el || !el.tagName) return false;
-    const t = el.tagName.toUpperCase();
-    if (t !== 'INPUT' && t !== 'TEXTAREA') return false;
-    return !el.disabled && !el.readOnly;
-  }
-
-  document.addEventListener('pointerdown', (e) => {
-    userPointerDownAt = Date.now();
-    const el = e.target && e.target.closest && e.target.closest('input, textarea');
-    if (isEditable(el)) {
-      lastFocusEl = el;
-      lastFocusAt = Date.now();
-    }
-  }, true);
-
-  document.addEventListener('focusin', (e) => {
-    if (isEditable(e.target)) {
-      lastFocusEl = e.target;
-      lastFocusAt = Date.now();
-    }
-  }, true);
-
-  const origBlur = HTMLElement.prototype.blur;
-  HTMLElement.prototype.blur = function () {
-    const now = Date.now();
-    const recentUserTap = (now - userPointerDownAt) < 350;
-    const justFocused = (this === lastFocusEl) && ((now - lastFocusAt) < 1500);
-    if (justFocused && !recentUserTap) {
-      return;
-    }
-    return origBlur.apply(this, arguments);
-  };
-})();
-</script>
-
-
-<script id="ATB_PAUSE_RENDER_WHILE_TYPING">
-(function () {
-  if (window.__atbPauseRenderWhileTyping) return;
-  window.__atbPauseRenderWhileTyping = true;
-
-  window.__atbTypingUntil = 0;
-
-  function markTyping() {
-    window.__atbTypingUntil = Date.now() + 6000;
-  }
-
-  document.addEventListener('pointerdown', (e) => {
-    const el = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
-    if (el) markTyping();
-  }, true);
-
-  document.addEventListener('focusin', (e) => {
-    const el = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
-    if (el) markTyping();
-  }, true);
-
-  document.addEventListener('input', (e) => {
-    const el = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
-    if (el) markTyping();
-  }, true);
-
-  window.atbIsUserTyping = function () {
-    const active = document.activeElement;
-    const activeInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
-    return Boolean(activeInput || Date.now() < window.__atbTypingUntil);
-  };
-})();
-</script>
-
-<script id="ATB_SKIP_INTERVALS_WHILE_TYPING">window.__atbSkipIntervalsWhileTyping=true;</script>
-
-<script id="ATB_PAUSE_OBSERVERS_WHILE_TYPING">
-(function () {
-  if (window.__atbPauseObserversWhileTyping) return;
-  window.__atbPauseObserversWhileTyping = true;
-
-  function isTypingInForm() {
-    const ae = document.activeElement;
-    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return true;
-    return typeof window.atbIsUserTyping === 'function' && window.atbIsUserTyping();
-  }
-
-  // Defer MutationObserver callbacks that touch DOM while user is typing
-  const origObserve = MutationObserver.prototype.observe;
-  MutationObserver.prototype.observe = function (target, options) {
-    return origObserve.call(this, target, options);
-  };
-
-  const OrigMO = window.MutationObserver;
-  window.MutationObserver = function (cb) {
-    let pendingTimer = null;
-    const wrappedCb = function (mutations, observer) {
-      if (isTypingInForm()) {
-        clearTimeout(pendingTimer);
-        pendingTimer = setTimeout(() => {
-          if (!isTypingInForm()) {
-            try { cb.call(observer, mutations, observer); } catch (_) {}
-          }
-        }, 1200);
-        return;
-      }
-      return cb.apply(this, arguments);
-    };
-    return new OrigMO(wrappedCb);
-  };
-  window.MutationObserver.prototype = OrigMO.prototype;
-
-  // Defer wallet/profile reload hooks while focused in an input
-  ['loadWallet', 'refreshWallet', 'fetchWallet', 'loadProfile', 'refreshProfile', 'syncBalance'].forEach((name) => {
-    const fn = window[name];
-    if (typeof fn === 'function' && !fn.__atbTypingGuarded) {
-      const guarded = function () {
-        if (isTypingInForm()) {
-          setTimeout(() => {
-            if (!isTypingInForm()) {
-              try { fn.apply(this, arguments); } catch (_) {}
-            }
-          }, 1500);
-          return;
-        }
-        return fn.apply(this, arguments);
-      };
-      guarded.__atbTypingGuarded = true;
-      window[name] = guarded;
-    }
-  });
-})();
-</script>
-
-
-<script id="ATB_HARD_IME_LOCK_V5">
-(function () {
-  if (window.__atbHardImeLockV5) return;
-  window.__atbHardImeLockV5 = true;
-
-  let lockedInput = null;
-  let lockUntil = 0;
-
-  function isFormInput(el) {
-    if (!el || !el.tagName) return false;
-    const t = el.tagName.toUpperCase();
-    return (t === 'INPUT' || t === 'TEXTAREA') && !el.disabled && !el.readOnly;
-  }
-
-  document.addEventListener('pointerdown', (e) => {
-    const el = e.target && e.target.closest && e.target.closest('input, textarea');
-    if (isFormInput(el)) {
-      lockedInput = el;
-      lockUntil = Date.now() + 2500;
-    }
-  }, true);
-
-  document.addEventListener('focusin', (e) => {
-    if (isFormInput(e.target)) {
-      lockedInput = e.target;
-      lockUntil = Date.now() + 2500;
-    }
-  }, true);
-
-  // Restore focus once if WebView drops it right after tap while still on same tab
-  document.addEventListener('focusout', (e) => {
-    const prev = e.target;
-    if (!isFormInput(prev) || prev !== lockedInput) return;
-    if (Date.now() > lockUntil) return;
-    setTimeout(() => {
-      const next = e.relatedTarget || document.activeElement;
-      const nextIsBtn = next && next.tagName === 'BUTTON';
-      if (!nextIsBtn && document.body.contains(prev) && Date.now() < lockUntil) {
-        try { prev.focus({ preventScroll: true }); } catch (_) {
-          try { prev.focus(); } catch (_) {}
-        }
-      }
-    }, 80);
+    unlockInput(e.target);
   }, true);
 })();
 </script>
