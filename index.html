@@ -4235,5 +4235,64 @@ s]*([0-9]+)/);
 })();
 </script>
 
+
+<script id="ATB_LOCK_LIVE_DERASH_AND_PLAYERS">
+(function () {
+  if (window.__atbLockLiveDerashPlayers) return;
+  window.__atbLockLiveDerashPlayers = true;
+  let livePlayers = 0;
+  let liveDerash = 0;
+  let roundKey = '';
+
+  function getGameKey() {
+    const txt = (document.body && document.body.innerText) || '';
+    const m = txt.match(/R-[A-Z0-9]+/);
+    return m ? m[0] : '';
+  }
+
+  function isCallingLive() {
+    const txt = (document.body && document.body.innerText) || '';
+    return /ጨዋታውs*ጀምሯል|calling|live/i.test(txt) && !/winner|አሸናፊ|finished|ended/i.test(txt);
+  }
+
+  function findStatValue(labelRegex) {
+    const cells = Array.from(document.querySelectorAll('div, span, td, th'));
+    for (const el of cells) {
+      if (el.children.length === 0 && labelRegex.test((el.textContent || '').trim())) {
+        const parent = el.parentElement;
+        if (!parent) continue;
+        const valEl = Array.from(parent.children).find(c => c !== el && /[0-9]/.test(c.textContent || ''));
+        if (valEl) return valEl;
+      }
+    }
+    return null;
+  }
+
+  setInterval(() => {
+    const key = getGameKey();
+    if (key && key !== roundKey) {
+      roundKey = key;
+      livePlayers = 0;
+      liveDerash = 0;
+    }
+    if (!isCallingLive()) return;
+
+    const pEl = findStatValue(/^players$/i);
+    if (pEl) {
+      const n = parseInt((pEl.textContent || '').replace(/[^0-9]/g, ''), 10) || 0;
+      if (n > livePlayers) livePlayers = n;
+      if (livePlayers > 0 && n < livePlayers) pEl.textContent = String(livePlayers);
+    }
+
+    const dEl = findStatValue(/^derash$/i);
+    if (dEl) {
+      const v = parseFloat((dEl.textContent || '').replace(/[^0-9.]/g, '')) || 0;
+      if (v > liveDerash) liveDerash = v;
+      if (liveDerash > 0 && v < liveDerash) dEl.textContent = String(liveDerash);
+    }
+  }, 600);
+})();
+</script>
+
 </body>
 </html>

@@ -173,6 +173,43 @@ function emitRoomState(room) {
 // ATB_LOCK_LIVE_PLAYERS
 
 // ATB_COUNT_TOTAL_CARDS_AS_PLAYERS
+
+// ATB_FREEZE_LIVE_ROUND_STATE
+function atbIsRoundLocked(room) {
+  if (!room) return false;
+  const st = String(room.status || room.phase || room.state || '').toLowerCase();
+  return st === 'playing' || st === 'calling' || st === 'live' || st === 'drawing' || room.inProgress === true || Boolean(room.callingStarted) || Boolean(room.startedAt);
+}
+
+function atbSnapshotLiveRound(room) {
+  if (!room || !atbIsRoundLocked(room)) return;
+  if (!room.__liveSnapshot) {
+    const cardsCount =
+      (room.cards && (room.cards.size || (Array.isArray(room.cards) ? room.cards.length : Object.keys(room.cards).length))) ||
+      Number(room.playersCount) ||
+      0;
+    room.__liveSnapshot = {
+      playersCount: Math.max(Number(room.playersCount) || 0, cardsCount),
+      derash: Number(room.derash || room.prizePool || room.pot || 0),
+      cards: room.cards
+    };
+  }
+}
+
+function atbRestoreLiveRoundIfDropped(room) {
+  if (!room || !atbIsRoundLocked(room)) {
+    if (room) delete room.__liveSnapshot;
+    return;
+  }
+  atbSnapshotLiveRound(room);
+  const snap = room.__liveSnapshot;
+  if (!snap) return;
+  if (snap.cards && !room.cards) room.cards = snap.cards;
+  if (Number(room.playersCount || 0) < snap.playersCount) room.playersCount = snap.playersCount;
+  if (Number(room.derash || 0) < snap.derash) room.derash = snap.derash;
+  if (typeof room.prizePool === 'number' && room.prizePool < snap.derash) room.prizePool = snap.derash;
+}
+
 function atbComputeRoomPlayerDisplayCount(room, fallbackCount) {
   if (!room) return Number(fallbackCount) || 0;
   let totalCards = 0;
@@ -398,6 +435,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
+    if (typeof room !== "undefined" && typeof atbIsRoundLocked === "function" && atbIsRoundLocked(room)) { atbRestoreLiveRoundIfDropped(room); return; }
     players.delete(socket.id);
     for (const room of rooms.values()) {
       if (room.picks.delete(socket.id)) emitRoomState(room);
