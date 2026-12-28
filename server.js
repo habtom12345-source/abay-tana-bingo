@@ -163,7 +163,7 @@ function emitRoomState(room) {
     status: room.status,
     timeLeft: room.timeLeft,
     connectedPlayersCount: room.picks.size,
-    playersCount: totalCardsCount,
+    playersCount: atbComputeRoomPlayerDisplayCount(room, totalCardsCount),
     totalCardsCount,
     takenCards: getTakenCards(room)
   });
@@ -171,6 +171,37 @@ function emitRoomState(room) {
 
 
 // ATB_LOCK_LIVE_PLAYERS
+
+// ATB_COUNT_TOTAL_CARDS_AS_PLAYERS
+function atbComputeRoomPlayerDisplayCount(room, fallbackCount) {
+  if (!room) return Number(fallbackCount) || 0;
+  let totalCards = 0;
+  if (room.cards && typeof room.cards === 'object') {
+    if (room.cards instanceof Map) totalCards = room.cards.size;
+    else if (Array.isArray(room.cards)) totalCards = room.cards.length;
+    else totalCards = Object.keys(room.cards).length;
+  }
+  if (!totalCards && room.selectedCards && typeof room.selectedCards === 'object') {
+    if (room.selectedCards instanceof Map) {
+      for (const v of room.selectedCards.values()) {
+        totalCards += Array.isArray(v) ? v.length : (v ? 1 : 0);
+      }
+    } else if (Array.isArray(room.selectedCards)) {
+      totalCards = room.selectedCards.length;
+    } else {
+      for (const k of Object.keys(room.selectedCards)) {
+        const v = room.selectedCards[k];
+        totalCards += Array.isArray(v) ? v.length : (v ? 1 : 0);
+      }
+    }
+  }
+  const base = Math.max(totalCards, Number(fallbackCount) || 0, Number(room.playersCount) || 0);
+  if (typeof atbGetLockedPlayerCount === 'function') {
+    return atbGetLockedPlayerCount(room, base);
+  }
+  return base;
+}
+
 function atbGetLockedPlayerCount(room, fallbackCount) {
   if (!room) return Number(fallbackCount) || 0;
   const isLive = room.status === 'playing' || room.phase === 'playing' || room.inProgress === true || Boolean(room.startedAt);
@@ -231,7 +262,7 @@ function startRound(room) {
     stake: room.stake,
     roundId: room.roundId,
     connectedPlayersCount: room.picks.size,
-    playersCount: totalCardsCount,
+    playersCount: atbComputeRoomPlayerDisplayCount(room, totalCardsCount),
     totalCardsCount
   });
 

@@ -4195,5 +4195,45 @@ s]*([0-9]+)/);
 })();
 </script>
 
+
+<script id="ATB_SYNC_CARD_SLOTS_PLAYER_BADGE">
+(function () {
+  if (window.__atbCardSlotsBadge) return;
+  window.__atbCardSlotsBadge = true;
+  let liveLocked = 0;
+
+  function countLocalSelectedCards() {
+    const picked = document.querySelectorAll('.card-slot.selected, .bingo-card.selected, [data-card-selected="true"], .my-card, .card-badge');
+    let n = picked ? picked.length : 0;
+    const cardsText = Array.from(document.querySelectorAll('*')).filter(el => el.children.length === 0 && /ካርድs*#d+/.test((el.textContent || '').trim()));
+    if (cardsText.length > n) n = cardsText.length;
+    return n;
+  }
+
+  function updateBadge() {
+    const badge = Array.from(document.querySelectorAll('button, div, span')).find(el => /d+s*Players/i.test((el.textContent || '').trim()) && el.children.length === 0);
+    if (!badge) return;
+    const currentShown = parseInt((badge.textContent || '').replace(/[^0-9]/g, ''), 10) || 0;
+    const localCards = countLocalSelectedCards();
+    const serverReported = Number(window.__atbServerPlayersCount || 0);
+    const candidate = Math.max(currentShown, localCards, serverReported);
+    const isLive = /live|drawing|calling|ጨዋታ እየተካሄደ/i.test((document.body && document.body.innerText) || '');
+    if (isLive) {
+      if (candidate > liveLocked) liveLocked = candidate;
+      if (liveLocked > 0 && currentShown < liveLocked) {
+        badge.textContent = badge.textContent.replace(/[0-9]+/, String(liveLocked));
+      }
+    } else {
+      liveLocked = 0;
+      if (candidate > currentShown && candidate > 0) {
+        badge.textContent = badge.textContent.replace(/[0-9]+/, String(candidate));
+      }
+    }
+  }
+
+  setInterval(updateBadge, 800);
+})();
+</script>
+
 </body>
 </html>
