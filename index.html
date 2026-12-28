@@ -749,17 +749,25 @@
     function processWithdraw() {
       const phone = document.getElementById("withdraw-phone").value.trim() || playerPhone;
       const val = parseFloat(document.getElementById("withdraw-amount").value);
+      const statusEl = document.getElementById("wallet-status");
       if (isNaN(val) || val < MIN_WITHDRAW_BIRR) {
-        document.getElementById("wallet-status").textContent = `ዝቅተኛ ወጪ ${MIN_WITHDRAW_BIRR} ብር ነው።`;
+        if (statusEl) statusEl.textContent = `ዝቅተኛ ወጪ ${MIN_WITHDRAW_BIRR} ብር ነው።`;
         return;
       }
-      if (val > balance) { document.getElementById("wallet-status").textContent = "በቂ ባላንስ የለም።"; return; }
-      const tgU = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user) || {};
-      const uid = String(tgU.id || playerPhone || playerUsername || 'player');
-      document.getElementById("wallet-status").textContent = "⏳ የወጪ ጥያቄ ወደ ስታፍ/አድሚን እየተላከ ነው...";
+      if (val > balance) {
+        if (statusEl) statusEl.textContent = "በቂ ባላንስ የለም።";
+        return;
+      }
+      const tgWebApp = (window.Telegram && window.Telegram.WebApp) || {};
+      const tgU = (tgWebApp.initDataUnsafe && tgWebApp.initDataUnsafe.user) || {};
+      const initData = tgWebApp.initData || "";
+      const uid = String(tgU.id || playerPhone || playerUsername || "player");
+      if (statusEl) statusEl.textContent = "⏳ የወጪ ጥያቄ ወደ ስታፍ/አድሚን እየተላከ ነው...";
+      const headers = { "Content-Type": "application/json" };
+      if (initData) headers["x-telegram-init-data"] = initData;
       fetch("/api/wallet/request", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           type: "withdraw",
           amount: val,
@@ -767,12 +775,23 @@
           username: tgU.username ? "@" + tgU.username : playerUsername,
           phone: phone || ""
         })
-      }).then(r => r.json()).then(d => {
-        if (d && d.ok && d.tx) {
-          document.getElementById("wallet-status").textContent = "⏳ የወጪ ጥያቄ #" + d.tx.id + " (" + formatBirr(val) + " ብር) ለማጽደቅ ተልኳል።";
-        } else { var errMsg = (d && (d.error || d.message)) || "ወጪ ጥያቄውን መላክ አልተቻለም::"; document.getElementById("wallet-status").textContent = "⚠️ " + errMsg; }
-      }).catch(() => {
-        document.getElementById("wallet-status").textContent = "⚠️ የኔትወርክ ችግር አጋጥሟል።";
+      }).then(async (r) => {
+        const txt = await r.text();
+        let d = null;
+        try { d = JSON.parse(txt); } catch (_) {}
+        return { okHttp: r.ok, statusCode: r.status, d, txt };
+      }).then(({ okHttp, statusCode, d, txt }) => {
+        const txObj = (d && (d.tx || d.transaction || d.withdraw)) || null;
+        const txId = (d && d.txId) || (txObj && txObj.id) || "";
+        if (okHttp && d && (d.ok !== false) && (txId || txObj)) {
+          if (statusEl) statusEl.textContent = "⏳ የወጪ ጥያቄ #" + (txId || "OK") + " (" + formatBirr(val) + " ብር) ለማጽደቅ ተልኳል።";
+          if (typeof loadWallet === "function") loadWallet();
+        } else {
+          const errMsg = (d && (d.error || d.message)) || ("HTTP " + statusCode + (txt ? ": " + txt.slice(0, 80) : ""));
+          if (statusEl) statusEl.textContent = "⚠️ " + errMsg;
+        }
+      }).catch((e) => {
+        if (statusEl) statusEl.textContent = "⚠️ የኔትወርክ ችግር አጋጥሟል: " + (e && e.message ? e.message : "");
       });
     }
 
