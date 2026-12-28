@@ -4472,81 +4472,57 @@ s]*([0-9]+)/);
 </script>
 
 
-<style id="ATB_WS_FIX_STYLE">
-  #wallet-status:empty, .wallet-status:empty { display: none !important; }
-  #wallet-status:not(:empty) {
+
+<style id="ATB_WS_CLEAN_STYLE">
+  #wallet-status {
+    display: none !important;
+    background: transparent !important;
+    border: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0 !important;
+  }
+  #wallet-status.has-msg {
     display: block !important;
-    visibility: visible !important;
-    opacity: 1 !important;
+    background: #14532d !important;
+    border: 1px solid #4ade80 !important;
     color: #ffffff !important;
-    background: #7f1d1d !important;
-    border: 1px solid #f87171 !important;
-    border-radius: 8px !important;
     padding: 8px 12px !important;
     margin-top: 8px !important;
+    border-radius: 8px !important;
     font-size: 13px !important;
-    line-height: 1.4 !important;
+  }
+  #wallet-status.has-msg.is-err {
+    background: #7f1d1d !important;
+    border-color: #f87171 !important;
   }
 </style>
-<script id="ATB_WS_FIX">
+<script id="ATB_WS_CLEAN_SYNC">
 (function () {
-  if (window.__atbWsFixV2) return;
-  window.__atbWsFixV2 = true;
-  function syncWs() {
+  if (window.__atbWsCleanSync) return;
+  window.__atbWsCleanSync = true;
+  function sync() {
     const el = document.getElementById('wallet-status');
     if (!el) return;
-    const t = (el.textContent || '').trim();
+    const t = (el.textContent || '').replace(/ /g, ' ').trim();
     if (!t) {
-      el.style.cssText = 'display:none!important;height:0!important;padding:0!important;margin:0!important;border:0!important;background:transparent!important;';
-    } else {
-      el.style.cssText = 'display:block!important;visibility:visible!important;opacity:1!important;color:#ffffff!important;background:#7f1d1d!important;border:1px solid #f87171!important;border-radius:8px!important;padding:8px 12px!important;margin-top:8px!important;font-size:13px!important;line-height:1.4!important;';
-    }
-  }
-  setInterval(syncWs, 300);
-  syncWs();
-})();
-</script>
-
-<script id="ATB_WS_OBS_FIX">
-(function () {
-  if (window.__atbWsObsFix) return;
-  window.__atbWsObsFix = true;
-
-  function applyState() {
-    const el = document.getElementById('wallet-status');
-    if (!el) return;
-    const txt = (el.textContent || '').replace(/ /g, ' ').trim();
-    if (!txt) {
+      el.classList.remove('has-msg', 'is-err');
       el.removeAttribute('style');
       el.style.setProperty('display', 'none', 'important');
-      el.style.setProperty('height', '0', 'important');
-      el.style.setProperty('min-height', '0', 'important');
-      el.style.setProperty('padding', '0', 'important');
-      el.style.setProperty('margin', '0', 'important');
-      el.style.setProperty('border', '0', 'important');
-      el.style.setProperty('background', 'transparent', 'important');
-    } else {
-      el.style.setProperty('display', 'block', 'important');
-      el.style.setProperty('visibility', 'visible', 'important');
-      el.style.setProperty('opacity', '1', 'important');
-      el.style.setProperty('height', 'auto', 'important');
-      el.style.setProperty('min-height', '24px', 'important');
-      el.style.setProperty('color', '#ffffff', 'important');
-      el.style.setProperty('background', '#7f1d1d', 'important');
-      el.style.setProperty('border', '1px solid #f87171', 'important');
-      el.style.setProperty('border-radius', '8px', 'important');
-      el.style.setProperty('padding', '8px 12px', 'important');
-      el.style.setProperty('margin-top', '8px', 'important');
-      el.style.setProperty('font-size', '13px', 'important');
-      el.style.setProperty('line-height', '1.4', 'important');
+      return;
     }
+    el.classList.add('has-msg');
+    const isErr = /⚠️|err|error|fail|ስህተት|ችግር|አልተሳካም|በቂ/i.test(t);
+    el.classList.toggle('is-err', isErr);
+    el.style.setProperty('display', 'block', 'important');
+    el.style.setProperty('color', '#ffffff', 'important');
+    el.style.setProperty('background', isErr ? '#7f1d1d' : '#14532d', 'important');
   }
-
-  applyState();
-  const obs = new MutationObserver(applyState);
-  obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-  setInterval(applyState, 600);
+  new MutationObserver(sync).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  setInterval(sync, 500);
+  sync();
 })();
 </script>
+
 </body>
 </html>
