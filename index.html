@@ -4296,199 +4296,68 @@ s]*([0-9]+)/);
 
 
 
-<script id="ATB_WALLET_PASTE_KB_FIX_V2">
-(function () {
-  if (window.__atbWalletPasteKbV2) return;
-  window.__atbWalletPasteKbV2 = true;
 
-  function unlockField(el) {
-    if (!el) return;
+<script id="ATB_CLEAN_PASTE_AND_PROFILE_KB">
+(function () {
+  if (window.__atbCleanPasteProfileKb) return;
+  window.__atbCleanPasteProfileKb = true;
+
+  function unlockEl(el) {
+    if (!el || !el.tagName) return;
+    const tag = el.tagName.toUpperCase();
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') return;
     el.removeAttribute('readonly');
     el.removeAttribute('disabled');
     el.readOnly = false;
     el.disabled = false;
     el.style.pointerEvents = 'auto';
-    el.style.userSelect = 'text';
-    el.style.webkitUserSelect = 'text';
   }
 
-  function unlockAllWalletInputs() {
-    document.querySelectorAll('input, textarea').forEach((el) => {
-      if (el.id === 'atb-manual-paste-helper') {
-        el.remove();
-        return;
-      }
-      if (el.closest && el.closest('#wallet, .wallet, [data-tab="wallet"], .wallet-section, .modal, form')) {
-        unlockField(el);
-      }
-    });
-  }
-
-  function findRefInput() {
+  function findRefBox() {
     return document.getElementById('deposit-ref') ||
-      document.querySelector('input[placeholder*="FT26352A1B2C"], input[placeholder*="Transaction"], input[name*="ref"]') ||
-      document.querySelector('#wallet input[type="text"], .wallet input[type="text"]');
+      document.querySelector('input[placeholder*="FT26352A1B2C"], input[placeholder*="Transaction"], input[name*="ref"]');
   }
 
-  function setInputValue(el, val) {
-    if (!el) return;
-    unlockField(el);
-    el.focus();
-    el.value = val;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-
-  function showInlinePasteBox(targetInput) {
-    unlockField(targetInput);
-    let box = document.getElementById('atb-inline-paste-bar');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'atb-inline-paste-bar';
-      box.style.cssText = 'margin-top:8px;padding:10px;border-radius:10px;background:#13352b;border:1px solid #2e7d5b;display:flex;gap:8px;align-items:center;';
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.id = 'atb-inline-paste-input';
-      inp.placeholder = 'እዚህ Paste ያድርጉ ወይም ይጻፉ';
-      inp.style.cssText = 'flex:1;padding:8px 10px;border-radius:8px;border:1px solid #4ca67b;background:#0d241d;color:#fff;font-size:14px;';
-      const applyBtn = document.createElement('button');
-      applyBtn.type = 'button';
-      applyBtn.textContent = 'አስገባ';
-      applyBtn.style.cssText = 'padding:8px 12px;border-radius:8px;border:none;background:#22c55e;color:#062112;font-weight:700;cursor:pointer;';
-      applyBtn.addEventListener('click', () => {
-        setInputValue(targetInput, inp.value.trim());
-        box.style.display = 'none';
-      });
-      box.appendChild(inp);
-      box.appendChild(applyBtn);
-      targetInput.parentNode.insertBefore(box, targetInput.nextSibling);
-    } else {
-      box.style.display = 'flex';
-    }
-    const inlineInp = document.getElementById('atb-inline-paste-input');
-    if (inlineInp) {
-      unlockField(inlineInp);
-      inlineInp.value = targetInput.value || '';
-      inlineInp.focus();
-    }
-  }
-
+  // Keep Paste minimal: fill target input directly without rendering a second box
   document.addEventListener('click', async (e) => {
     const btn = e.target && e.target.closest && e.target.closest('button');
     if (!btn) return;
-    const txt = (btn.textContent || '').trim();
-    if (!/paste/i.test(txt)) return;
+    if (!/^s*pastes*$/i.test(btn.textContent || '')) return;
 
-    const targetInput = findRefInput();
-    if (!targetInput) return;
+    const target = findRefBox();
+    if (!target) return;
 
     e.preventDefault();
-    e.stopPropagation();
-    unlockAllWalletInputs();
+    unlockEl(target);
 
     if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
       try {
-        const clip = (await navigator.clipboard.readText() || '').trim();
-        if (clip) {
-          setInputValue(targetInput, clip);
-          const statusEl = document.getElementById('wallet-status');
-          if (statusEl) statusEl.textContent = '✅ Transaction ID ተለጥፏል።';
+        const txt = (await navigator.clipboard.readText() || '').trim();
+        if (txt) {
+          target.value = txt;
+          target.dispatchEvent(new Event('input', { bubbles: true }));
+          target.dispatchEvent(new Event('change', { bubbles: true }));
           return;
         }
       } catch (_) {}
     }
 
-    // Do NOT steal focus to an offscreen textarea (prevents keyboard flicker)
-    showInlinePasteBox(targetInput);
-    const statusEl = document.getElementById('wallet-status');
-    if (statusEl) statusEl.textContent = '⌨️ በሚታየው ሳጥን ላይ በቀጥታ Paste ይበሉና «አስገባ» ይጫኑ።';
+    const oldBar = document.getElementById('atb-inline-paste-bar');
+    if (oldBar) oldBar.remove();
+    target.focus();
   }, true);
+
+  // Unlock Wallet & Profile inputs on touch/focus without hijacking blur()
+  document.addEventListener('touchstart', (e) => {
+    const el = e.target && e.target.closest && e.target.closest('input, textarea');
+    if (el) unlockEl(el);
+  }, { passive: true, capture: true });
 
   document.addEventListener('focusin', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
-      unlockField(e.target);
+      unlockEl(e.target);
     }
   }, true);
-
-  window.addEventListener('DOMContentLoaded', unlockAllWalletInputs);
-})();
-</script>
-
-
-<script id="ATB_KEEP_WALLET_FOCUS_V3">
-(function () {
-  if (window.__atbKeepWalletFocusV3) return;
-  window.__atbKeepWalletFocusV3 = true;
-
-  let activeInput = null;
-  let focusTs = 0;
-
-  function isWalletField(el) {
-    if (!el || !el.tagName) return false;
-    const tag = el.tagName.toUpperCase();
-    if (tag !== 'INPUT' && tag !== 'TEXTAREA') return false;
-    return Boolean(el.closest && el.closest('#wallet, .wallet, [data-tab="wallet"], .wallet-section, #atb-inline-paste-bar, form'));
-  }
-
-  // Guard against scripts calling el.blur() right after keyboard opens
-  const origBlur = HTMLElement.prototype.blur;
-  HTMLElement.prototype.blur = function () {
-    if (this === activeInput && (Date.now() - focusTs) < 1200) {
-      return;
-    }
-    return origBlur.apply(this, arguments);
-  };
-
-  document.addEventListener('focusin', (e) => {
-    if (!isWalletField(e.target)) return;
-    activeInput = e.target;
-    focusTs = Date.now();
-    e.target.removeAttribute('readonly');
-    e.target.removeAttribute('disabled');
-    e.target.readOnly = false;
-    e.target.disabled = false;
-  }, true);
-
-  document.addEventListener('pointerdown', (e) => {
-    const el = e.target && e.target.closest && e.target.closest('input, textarea');
-    if (!isWalletField(el)) return;
-    activeInput = el;
-    focusTs = Date.now();
-    el.removeAttribute('readonly');
-    el.removeAttribute('disabled');
-    el.readOnly = false;
-    el.disabled = false;
-  }, true);
-
-  // Add quick 200 / 300 / 500 preset buttons next to Withdraw amount if missing
-  function ensureWithdrawPresets() {
-    if (document.getElementById('atb-wd-presets')) return;
-    const wdBtn = Array.from(document.querySelectorAll('button')).find(b => /ወጪs*አድርግ|withdraw/i.test((b.textContent || '').trim()));
-    if (!wdBtn || !wdBtn.parentElement) return;
-    const amountInput = wdBtn.parentElement.querySelector('input[type="number"], input[type="tel"], input[type="text"]');
-    if (!amountInput) return;
-
-    const bar = document.createElement('div');
-    bar.id = 'atb-wd-presets';
-    bar.style.cssText = 'display:flex;gap:8px;margin:8px 0;';
-    [200, 300, 500].forEach((amt) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = amt + ' ብር';
-      btn.style.cssText = 'flex:1;padding:8px;border-radius:8px;border:1px solid #eab308;background:#1f2d24;color:#fde047;font-weight:700;cursor:pointer;';
-      btn.addEventListener('click', () => {
-        amountInput.removeAttribute('readonly');
-        amountInput.removeAttribute('disabled');
-        amountInput.value = String(amt);
-        amountInput.dispatchEvent(new Event('input', { bubbles: true }));
-        amountInput.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      bar.appendChild(btn);
-    });
-    amountInput.parentNode.insertBefore(bar, amountInput.nextSibling);
-  }
-
-  setInterval(ensureWithdrawPresets, 1200);
 })();
 </script>
 
