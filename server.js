@@ -162,8 +162,8 @@ function emitRoomState(room) {
     stake: room.stake,
     status: room.status,
     timeLeft: room.timeLeft,
-    connectedPlayersCount: room.picks.size,
-    playersCount: atbComputeRoomPlayerDisplayCount(room, totalCardsCount),
+    connectedPlayersCount: atbGetLockedRoundMetrics(room, room.picks.size, typeof totalCardsCount !== "undefined" ? totalCardsCount : 0).picks,
+    playersCount: atbComputeRoomPlayerDisplayCount(room, atbGetLockedRoundMetrics(room, room.picks ? room.picks.size : 0, totalCardsCount).cards),
     totalCardsCount,
     takenCards: getTakenCards(room)
   });
@@ -175,6 +175,29 @@ function emitRoomState(room) {
 // ATB_COUNT_TOTAL_CARDS_AS_PLAYERS
 
 // ATB_FREEZE_LIVE_ROUND_STATE
+
+// ATB_LOCK_PICKS_AND_TOTAL_CARDS
+function atbGetLockedRoundMetrics(room, picksSize, cardsCount) {
+  if (!room) return { picks: Number(picksSize) || 0, cards: Number(cardsCount) || 0 };
+  const isLive = typeof atbIsRoundLocked === 'function' ? atbIsRoundLocked(room) : false;
+  const curPicks = Number(picksSize) || 0;
+  const curCards = Number(cardsCount) || 0;
+  if (!isLive) {
+    room.__liveMetrics = { picks: curPicks, cards: curCards };
+    return { picks: curPicks, cards: curCards };
+  }
+  if (!room.__liveMetrics) {
+    room.__liveMetrics = { picks: curPicks, cards: curCards };
+  } else {
+    if (curPicks > room.__liveMetrics.picks) room.__liveMetrics.picks = curPicks;
+    if (curCards > room.__liveMetrics.cards) room.__liveMetrics.cards = curCards;
+  }
+  return {
+    picks: Math.max(curPicks, room.__liveMetrics.picks),
+    cards: Math.max(curCards, room.__liveMetrics.cards)
+  };
+}
+
 function atbIsRoundLocked(room) {
   if (!room) return false;
   const st = String(room.status || room.phase || room.state || '').toLowerCase();
@@ -298,8 +321,8 @@ function startRound(room) {
   io.emit("game_started", {
     stake: room.stake,
     roundId: room.roundId,
-    connectedPlayersCount: room.picks.size,
-    playersCount: atbComputeRoomPlayerDisplayCount(room, totalCardsCount),
+    connectedPlayersCount: atbGetLockedRoundMetrics(room, room.picks.size, typeof totalCardsCount !== "undefined" ? totalCardsCount : 0).picks,
+    playersCount: atbComputeRoomPlayerDisplayCount(room, atbGetLockedRoundMetrics(room, room.picks ? room.picks.size : 0, totalCardsCount).cards),
     totalCardsCount
   });
 
