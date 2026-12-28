@@ -4407,5 +4407,40 @@ s]*([0-9]+)/);
 })();
 </script>
 
+
+<script id="ATB_PAUSE_RENDER_WHILE_TYPING">
+(function () {
+  if (window.__atbPauseRenderWhileTyping) return;
+  window.__atbPauseRenderWhileTyping = true;
+
+  window.__atbTypingUntil = 0;
+
+  function markTyping() {
+    window.__atbTypingUntil = Date.now() + 6000;
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
+    if (el) markTyping();
+  }, true);
+
+  document.addEventListener('focusin', (e) => {
+    const el = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
+    if (el) markTyping();
+  }, true);
+
+  document.addEventListener('input', (e) => {
+    const el = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
+    if (el) markTyping();
+  }, true);
+
+  window.atbIsUserTyping = function () {
+    const active = document.activeElement;
+    const activeInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
+    return Boolean(activeInput || Date.now() < window.__atbTypingUntil);
+  };
+})();
+</script>
+
 </body>
 </html>
