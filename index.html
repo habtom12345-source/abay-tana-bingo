@@ -4361,5 +4361,51 @@ s]*([0-9]+)/);
 })();
 </script>
 
+
+<script id="ATB_SAFE_BLUR_GUARD_V4">
+(function () {
+  if (window.__atbSafeBlurGuardV4) return;
+  window.__atbSafeBlurGuardV4 = true;
+
+  let lastFocusEl = null;
+  let lastFocusAt = 0;
+  let userPointerDownAt = 0;
+
+  function isEditable(el) {
+    if (!el || !el.tagName) return false;
+    const t = el.tagName.toUpperCase();
+    if (t !== 'INPUT' && t !== 'TEXTAREA') return false;
+    return !el.disabled && !el.readOnly;
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    userPointerDownAt = Date.now();
+    const el = e.target && e.target.closest && e.target.closest('input, textarea');
+    if (isEditable(el)) {
+      lastFocusEl = el;
+      lastFocusAt = Date.now();
+    }
+  }, true);
+
+  document.addEventListener('focusin', (e) => {
+    if (isEditable(e.target)) {
+      lastFocusEl = e.target;
+      lastFocusAt = Date.now();
+    }
+  }, true);
+
+  const origBlur = HTMLElement.prototype.blur;
+  HTMLElement.prototype.blur = function () {
+    const now = Date.now();
+    const recentUserTap = (now - userPointerDownAt) < 350;
+    const justFocused = (this === lastFocusEl) && ((now - lastFocusAt) < 1500);
+    if (justFocused && !recentUserTap) {
+      return;
+    }
+    return origBlur.apply(this, arguments);
+  };
+})();
+</script>
+
 </body>
 </html>
