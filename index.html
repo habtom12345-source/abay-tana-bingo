@@ -1473,7 +1473,7 @@ async function pollServerPhone() {
     const isVerified = Boolean((user?.phone_verified || phone) && phone);
 
     document
-      .querySelectorAll("[data-phone-input], #profile-phone, #wallet-phone, #withdraw-phone, input[type="tel"]")
+      .querySelectorAll('input[type="tel"], input[name*="phone"], input[id*="phone"], #withdraw-phone, #deposit-phone')
       .forEach((input) => {
         if (phone) input.value = phone;
         if (isVerified) input.readOnly = true;
@@ -1489,7 +1489,7 @@ async function pollServerPhone() {
         }
       });
 
-    document.querySelectorAll("[data-phone-badge]").forEach((badge) => {
+    document.querySelectorAll('input[type="tel"], input[name*="phone"], input[id*="phone"], #withdraw-phone, #deposit-phone').forEach((badge) => {
       badge.textContent = isVerified ? "Verified" : "Unverified";
     });
   }
@@ -3540,7 +3540,7 @@ s]*([0-9]+)/);
 
   function hasPhoneValue() {
     if (contactShared) return true;
-    const inputs = (function(){try{return document.querySelectorAll('input[type="tel"], input[name*="phone], input[id*="phone], input[placeholder*="ስልክ"], input[placeholder*="251"]');}catch(_){return document.querySelectorAll('input[type="tel"]');}})();
+    const inputs = (function(){try{return document.querySelectorAll('input[type="tel"], input[name*="phone"], input[id*="phone"], #withdraw-phone, #deposit-phone');}catch(_){return document.querySelectorAll('input[type="tel"]');}})();
     for (const inp of inputs) {
       const v = String(inp.value || '').replace(/D/g, '');
       if (v.length >= 9) return true;
