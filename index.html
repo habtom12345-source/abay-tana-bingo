@@ -4443,5 +4443,64 @@ s]*([0-9]+)/);
 </script>
 
 <script id="ATB_SKIP_INTERVALS_WHILE_TYPING">window.__atbSkipIntervalsWhileTyping=true;</script>
+
+<script id="ATB_PAUSE_OBSERVERS_WHILE_TYPING">
+(function () {
+  if (window.__atbPauseObserversWhileTyping) return;
+  window.__atbPauseObserversWhileTyping = true;
+
+  function isTypingInForm() {
+    const ae = document.activeElement;
+    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return true;
+    return typeof window.atbIsUserTyping === 'function' && window.atbIsUserTyping();
+  }
+
+  // Defer MutationObserver callbacks that touch DOM while user is typing
+  const origObserve = MutationObserver.prototype.observe;
+  MutationObserver.prototype.observe = function (target, options) {
+    return origObserve.call(this, target, options);
+  };
+
+  const OrigMO = window.MutationObserver;
+  window.MutationObserver = function (cb) {
+    let pendingTimer = null;
+    const wrappedCb = function (mutations, observer) {
+      if (isTypingInForm()) {
+        clearTimeout(pendingTimer);
+        pendingTimer = setTimeout(() => {
+          if (!isTypingInForm()) {
+            try { cb.call(observer, mutations, observer); } catch (_) {}
+          }
+        }, 1200);
+        return;
+      }
+      return cb.apply(this, arguments);
+    };
+    return new OrigMO(wrappedCb);
+  };
+  window.MutationObserver.prototype = OrigMO.prototype;
+
+  // Defer wallet/profile reload hooks while focused in an input
+  ['loadWallet', 'refreshWallet', 'fetchWallet', 'loadProfile', 'refreshProfile', 'syncBalance'].forEach((name) => {
+    const fn = window[name];
+    if (typeof fn === 'function' && !fn.__atbTypingGuarded) {
+      const guarded = function () {
+        if (isTypingInForm()) {
+          setTimeout(() => {
+            if (!isTypingInForm()) {
+              try { fn.apply(this, arguments); } catch (_) {}
+            }
+          }, 1500);
+          return;
+        }
+        return fn.apply(this, arguments);
+      };
+      guarded.__atbTypingGuarded = true;
+      window[name] = guarded;
+    }
+  });
+})();
+</script>
+
 </body>
 </html>
