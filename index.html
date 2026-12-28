@@ -1,6 +1,28 @@
 <!DOCTYPE html>
 <html lang="am">
 <head>
+
+<script id="ATB_SAFE_DOM_QUERY_FIX">
+(function () {
+  if (window.__atbSafeDomPatched) return;
+  window.__atbSafeDomPatched = true;
+  const origQSA = document.querySelectorAll.bind(document);
+  const origQS = document.querySelector.bind(document);
+  const fallbackList = () => origQSA('input[type="tel"], #withdraw-phone, #deposit-phone, #profile-phone, #wallet-phone');
+  document.querySelectorAll = function (sel) {
+    if (typeof sel === 'string' && (/phones*i]|placeholder*=(?:ስልክ|251)|"ስልክ"|'ስልክ'/.test(sel))) {
+      try { return origQSA(sel); } catch (_) { return fallbackList(); }
+    }
+    try { return origQSA(sel); } catch (_) { return origQSA('input'); }
+  };
+  document.querySelector = function (sel) {
+    try { return origQS(sel); } catch (_) {
+      return document.getElementById('withdraw-phone') || document.getElementById('deposit-phone') || null;
+    }
+  };
+})();
+</script>
+
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -4104,6 +4126,33 @@ s]*([0-9]+)/);
       if (el) el.textContent = '🖱️ ወጪ አድርግ ተጫነ (amt=' + amt + ') — እየተላከ ነው...';
     }
   }, true);
+})();
+</script>
+
+
+<script id="ATB_WD_UNIFIED_SYNC">
+(function () {
+  if (window.__atbWdUnifiedSync) return;
+  window.__atbWdUnifiedSync = true;
+  const origFetch = window.fetch;
+  window.fetch = async function (url, init) {
+    const res = await origFetch.apply(this, arguments);
+    try {
+      const u = typeof url === 'string' ? url : (url && url.url) || '';
+      const isWd = u.includes('/api/wallet/withdraw') || (u.includes('/api/wallet/request') && init && typeof init.body === 'string' && init.body.includes('"withdraw"'));
+      if (isWd && res.ok) {
+        const data = await res.clone().json().catch(() => null);
+        const txId = (data && (data.txId || data.id || (data.tx && data.tx.id))) || '';
+        const statusEl = document.getElementById('wallet-status');
+        if (statusEl && txId) {
+          statusEl.textContent = '⏳ የወጪ ጥያቄ #' + txId + ' ለማጽደቅ ተልኳል።';
+        }
+        if (typeof loadWallet === 'function') setTimeout(() => loadWallet(), 500);
+        if (typeof syncApprovedFooter === 'function') setTimeout(() => syncApprovedFooter(), 800);
+      }
+    } catch (_) {}
+    return res;
+  };
 })();
 </script>
 
