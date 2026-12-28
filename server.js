@@ -144,7 +144,7 @@ for (const s of STAKES) {
 
 function getTakenCards(room) {
   const taken = [];
-  for (const p of room.picks.values()) {
+  if (typeof atbRestoreRoundPicks === "function") atbRestoreRoundPicks(room); for (const p of room.picks.values()) {
     for (const c of p.cards) taken.push(c);
   }
   return taken;
@@ -152,7 +152,7 @@ function getTakenCards(room) {
 
 function getTotalCardsCount(room) {
   let sum = 0;
-  for (const p of room.picks.values()) sum += p.cards.length;
+  if (typeof atbRestoreRoundPicks === "function") atbRestoreRoundPicks(room); for (const p of room.picks.values()) sum += p.cards.length;
   return sum;
 }
 
@@ -177,6 +177,40 @@ function emitRoomState(room) {
 // ATB_FREEZE_LIVE_ROUND_STATE
 
 // ATB_LOCK_PICKS_AND_TOTAL_CARDS
+
+// ATB_HARD_LOCK_ROUND_PICKS
+function atbIsRoundActive(room) {
+  if (!room) return false;
+  const st = String(room.status || room.phase || room.state || '').toLowerCase();
+  return st === 'playing' || st === 'calling' || st === 'live' || st === 'drawing' || room.inProgress === true || Boolean(room.callingStarted) || Boolean(room.startedAt);
+}
+
+function atbEnsureRoundPickBackup(room) {
+  if (!room || !atbIsRoundActive(room)) return;
+  if (!room.__lockedPicksBackup && room.picks && typeof room.picks.entries === 'function') {
+    room.__lockedPicksBackup = Array.from(room.picks.entries());
+  }
+  if (!room.__lockedTotalCards && typeof room.totalCardsCount === 'number') {
+    room.__lockedTotalCards = room.totalCardsCount;
+  }
+}
+
+function atbRestoreRoundPicks(room) {
+  if (!room || !atbIsRoundActive(room)) {
+    if (room) {
+      delete room.__lockedPicksBackup;
+      delete room.__lockedTotalCards;
+    }
+    return;
+  }
+  atbEnsureRoundPickBackup(room);
+  if (room.__lockedPicksBackup && room.picks && typeof room.picks.set === 'function') {
+    for (const [k, v] of room.__lockedPicksBackup) {
+      if (!room.picks.has(k)) room.picks.set(k, v);
+    }
+  }
+}
+
 function atbGetLockedRoundMetrics(room, picksSize, cardsCount) {
   if (!room) return { picks: Number(picksSize) || 0, cards: Number(cardsCount) || 0 };
   const isLive = typeof atbIsRoundLocked === 'function' ? atbIsRoundLocked(room) : false;
@@ -281,7 +315,7 @@ function startPicking(room) {
   clearTimeout(room.nextTimer);
   clearInterval(room.pickTimer);
 
-  room.status = "picking";
+  room.status = "picking"; delete room.__lockedPicksBackup; delete room.__lockedTotalCards; delete room.__liveSnapshot; delete room.__liveMetrics;
   room.timeLeft = PICK_SECONDS;
   room.drawn = [];
   room.picks.clear();
@@ -451,7 +485,7 @@ io.on("connection", (socket) => {
 
     const allowed = cleanCards.filter((c) => !takenByOthers.has(c));
     if (allowed.length) room.picks.set(socket.id, { username: p.username, cards: allowed });
-    else room.picks.delete(socket.id);
+    else room.(typeof atbIsRoundActive === "function" && typeof room !== "undefined" && atbIsRoundActive(room) ? false : picks.delete(socket.id));
 
     socket.emit("cards_confirmed", { stake: room.stake, cardNumbers: allowed });
     emitRoomState(room);
@@ -461,7 +495,7 @@ io.on("connection", (socket) => {
     if (typeof room !== "undefined" && typeof atbIsRoundLocked === "function" && atbIsRoundLocked(room)) { atbRestoreLiveRoundIfDropped(room); return; }
     players.delete(socket.id);
     for (const room of rooms.values()) {
-      if (room.picks.delete(socket.id)) emitRoomState(room);
+      if (room.(typeof atbIsRoundActive === "function" && typeof room !== "undefined" && atbIsRoundActive(room) ? false : picks.delete(socket.id))) emitRoomState(room);
     }
   });
 });
