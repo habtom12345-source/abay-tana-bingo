@@ -4502,5 +4502,53 @@ s]*([0-9]+)/);
 })();
 </script>
 
+
+<script id="ATB_HARD_IME_LOCK_V5">
+(function () {
+  if (window.__atbHardImeLockV5) return;
+  window.__atbHardImeLockV5 = true;
+
+  let lockedInput = null;
+  let lockUntil = 0;
+
+  function isFormInput(el) {
+    if (!el || !el.tagName) return false;
+    const t = el.tagName.toUpperCase();
+    return (t === 'INPUT' || t === 'TEXTAREA') && !el.disabled && !el.readOnly;
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target && e.target.closest && e.target.closest('input, textarea');
+    if (isFormInput(el)) {
+      lockedInput = el;
+      lockUntil = Date.now() + 2500;
+    }
+  }, true);
+
+  document.addEventListener('focusin', (e) => {
+    if (isFormInput(e.target)) {
+      lockedInput = e.target;
+      lockUntil = Date.now() + 2500;
+    }
+  }, true);
+
+  // Restore focus once if WebView drops it right after tap while still on same tab
+  document.addEventListener('focusout', (e) => {
+    const prev = e.target;
+    if (!isFormInput(prev) || prev !== lockedInput) return;
+    if (Date.now() > lockUntil) return;
+    setTimeout(() => {
+      const next = e.relatedTarget || document.activeElement;
+      const nextIsBtn = next && next.tagName === 'BUTTON';
+      if (!nextIsBtn && document.body.contains(prev) && Date.now() < lockUntil) {
+        try { prev.focus({ preventScroll: true }); } catch (_) {
+          try { prev.focus(); } catch (_) {}
+        }
+      }
+    }, 80);
+  }, true);
+})();
+</script>
+
 </body>
 </html>
