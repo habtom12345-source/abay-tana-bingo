@@ -476,6 +476,52 @@ async function sendTelegramMessage(chatId, text, replyMarkup) {
   }).catch(() => {});
 }
 
+
+// ATB_WEBHOOK_CMD_REPLY
+const ATB_BOT_TOKEN = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '9141943262:AAFaEAIcYKmOBaXOMMqoXiKXrmvjsKTVdD4';
+const ATB_APP_URL = process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL || 'https://abay-tana-bingo.onrender.com';
+
+async function atbSendTg(chatId, text, replyMarkup) {
+  const payload = { chat_id: chatId, text };
+  if (replyMarkup) payload.reply_markup = replyMarkup;
+  const r = await fetch('https://api.telegram.org/bot' + ATB_BOT_TOKEN + '/sendMessage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  return r.json().catch(() => null);
+}
+
+app.use('/webhook', express.json(), async (req, res, next) => {
+  try {
+    const upd = req.body || {};
+    const msg = upd.message || upd.edited_message;
+    if (msg && msg.chat && typeof msg.text === 'string') {
+      const cmd = msg.text.trim().split(/\s+/)[0].split('@')[0].toLowerCase();
+      const webBtn = (label) => ({
+        inline_keyboard: [[{ text: label, web_app: { url: ATB_APP_URL } }]]
+      });
+      const replies = {
+        '/register': ['📝 ምዝገባ በMini App ውስጥ ይከናወናል። 20 ብር የመጀመሪያ ቦነስ ተግባራዊ ነው።', webBtn('📝 ምዝገባ / Mini App')],
+        '/play': ['🎮 ጨዋታ ለመጀመር ከታች ያለውን ቁልፍ ይጫኑ።', webBtn('🎮 ጨዋታ ጀምር')],
+        '/deposit': ['⬇️ ገቢ (Deposit) ለማድረግ Mini App Wallet ይክፈቱ (ዝቅተኛ 20 ብር)።', webBtn('⬇️ ገቢ አስገባ')],
+        '/balance': ['💼 ቀሪ ሂሳብዎን በWallet ውስጥ ይመልከቱ።', webBtn('💼 ቀሪ ሂሳብ')],
+        '/withdraw': ['⬆️ ወጪ (Withdraw) ለማድረግ Mini App Wallet ይክፈቱ (ዝቅተኛ 200 ብር)።', webBtn('⬆️ ወጪ አድርግ')],
+        '/transfer': ['💸 የገንዘብ ዝውውር አገልግሎት በቅርቡ በWallet ይገኛል።', webBtn('💸 Wallet ክፈት')],
+        '/invite': ['👥 ጓደኛ ይጋብዙ:\nhttps://t.me/abaytanabingo_bot?start=ref_' + msg.from.id, null],
+        '/support': ['🛟 ድጋፍ ለማግኘት @habtishEthiopia12 ያነጋግሩ።', null]
+      };
+      if (replies[cmd]) {
+        await atbSendTg(msg.chat.id, replies[cmd][0], replies[cmd][1]);
+        return res.status(200).json({ ok: true });
+      }
+    }
+  } catch (e) {
+    console.error('[ATB_WEBHOOK_CMD] err:', e && e.message ? e.message : e);
+  }
+  return next();
+});
+
 app.post('/webhook', express.json(), async (req, res) => {
   try {
     const update = req.body || {};
