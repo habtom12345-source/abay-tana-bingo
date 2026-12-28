@@ -4391,5 +4391,31 @@ s]*([0-9]+)/);
 })();
 </script>
 
+
+<script id="ATB_WD_DIAG_300">
+(function () {
+  if (window.__atbWdDiag300) return;
+  window.__atbWdDiag300 = true;
+  const origPw = window.processWithdraw;
+  window.processWithdraw = function () {
+    const st = document.getElementById('wallet-status');
+    const inp = document.getElementById('withdraw-amount');
+    if (inp && (!inp.value || Number(inp.value) < 200)) inp.value = '300';
+    if (st) st.textContent = '⏳ 300 ብር ወጪ ጥያቄ እየተላከ ነው...';
+    try {
+      const r = typeof origPw === 'function' ? origPw.apply(this, arguments) : null;
+      if (r && typeof r.catch === 'function') {
+        r.catch((e) => {
+          if (st) st.textContent = '⚠️ WD err: ' + (e && e.message ? e.message : String(e));
+        });
+      }
+      return r;
+    } catch (e) {
+      if (st) st.textContent = '⚠️ WD sync err: ' + (e && e.message ? e.message : String(e));
+    }
+  };
+})();
+</script>
+
 </body>
 </html>
