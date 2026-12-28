@@ -4085,5 +4085,27 @@ s]*([0-9]+)/);
   };
 })();
 </script>
+
+<script id="ATB_WD_CLICK_DEBUG_GUARD">
+// ATB_WD_CLICK_DEBUG_GUARD
+(function () {
+  window.addEventListener('error', function (e) {
+    var el = document.getElementById('wallet-status');
+    if (el && e && e.message) el.textContent = '⚠️ JS Error: ' + e.message;
+  });
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    var t = (btn.textContent || '').trim();
+    if (t.indexOf('ወጪ አድርግ') !== -1) {
+      var el = document.getElementById('wallet-status');
+      var amtEl = document.getElementById('withdraw-amount');
+      var amt = amtEl ? amtEl.value : '';
+      if (el) el.textContent = '🖱️ ወጪ አድርግ ተጫነ (amt=' + amt + ') — እየተላከ ነው...';
+    }
+  }, true);
+})();
+</script>
+
 </body>
 </html>
