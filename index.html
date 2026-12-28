@@ -4295,99 +4295,122 @@ s]*([0-9]+)/);
 </script>
 
 
-<script id="ATB_WALLET_INPUT_AND_PASTE_FIX">
-(function () {
-  if (window.__atbWalletInputFix) return;
-  window.__atbWalletInputFix = true;
 
-  function unlockWalletInputs() {
-    const selectors = [
-      '#withdraw-amount', '#deposit-amount', '#deposit-ref', '#withdraw-phone', '#deposit-phone',
-      'input[type="number"]', 'input[type="tel"]', 'input[type="text"]'
-    ];
-    document.querySelectorAll(selectors.join(',')).forEach((el) => {
-      if (!el || !el.closest) return;
-      if (!el.closest('#wallet, .wallet, [data-tab="wallet"], .wallet-section, form')) return;
-      el.removeAttribute('readonly');
-      el.removeAttribute('disabled');
-      el.readOnly = false;
-      el.disabled = false;
-      el.style.pointerEvents = 'auto';
-      el.style.userSelect = 'text';
-      el.style.webkitUserSelect = 'text';
+<script id="ATB_WALLET_PASTE_KB_FIX_V2">
+(function () {
+  if (window.__atbWalletPasteKbV2) return;
+  window.__atbWalletPasteKbV2 = true;
+
+  function unlockField(el) {
+    if (!el) return;
+    el.removeAttribute('readonly');
+    el.removeAttribute('disabled');
+    el.readOnly = false;
+    el.disabled = false;
+    el.style.pointerEvents = 'auto';
+    el.style.userSelect = 'text';
+    el.style.webkitUserSelect = 'text';
+  }
+
+  function unlockAllWalletInputs() {
+    document.querySelectorAll('input, textarea').forEach((el) => {
+      if (el.id === 'atb-manual-paste-helper') {
+        el.remove();
+        return;
+      }
+      if (el.closest && el.closest('#wallet, .wallet, [data-tab="wallet"], .wallet-section, .modal, form')) {
+        unlockField(el);
+      }
     });
   }
 
   function findRefInput() {
     return document.getElementById('deposit-ref') ||
-      document.querySelector('input[placeholder*="FT26352A1B2C"], input[placeholder*="Transaction"], input[name*="ref"]');
+      document.querySelector('input[placeholder*="FT26352A1B2C"], input[placeholder*="Transaction"], input[name*="ref"]') ||
+      document.querySelector('#wallet input[type="text"], .wallet input[type="text"]');
   }
 
-  async function smartPasteIntoRef() {
-    const input = findRefInput();
-    if (!input) return;
-    unlockWalletInputs();
-    input.focus();
+  function setInputValue(el, val) {
+    if (!el) return;
+    unlockField(el);
+    el.focus();
+    el.value = val;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
 
-    let text = '';
+  function showInlinePasteBox(targetInput) {
+    unlockField(targetInput);
+    let box = document.getElementById('atb-inline-paste-bar');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'atb-inline-paste-bar';
+      box.style.cssText = 'margin-top:8px;padding:10px;border-radius:10px;background:#13352b;border:1px solid #2e7d5b;display:flex;gap:8px;align-items:center;';
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.id = 'atb-inline-paste-input';
+      inp.placeholder = 'እዚህ Paste ያድርጉ ወይም ይጻፉ';
+      inp.style.cssText = 'flex:1;padding:8px 10px;border-radius:8px;border:1px solid #4ca67b;background:#0d241d;color:#fff;font-size:14px;';
+      const applyBtn = document.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.textContent = 'አስገባ';
+      applyBtn.style.cssText = 'padding:8px 12px;border-radius:8px;border:none;background:#22c55e;color:#062112;font-weight:700;cursor:pointer;';
+      applyBtn.addEventListener('click', () => {
+        setInputValue(targetInput, inp.value.trim());
+        box.style.display = 'none';
+      });
+      box.appendChild(inp);
+      box.appendChild(applyBtn);
+      targetInput.parentNode.insertBefore(box, targetInput.nextSibling);
+    } else {
+      box.style.display = 'flex';
+    }
+    const inlineInp = document.getElementById('atb-inline-paste-input');
+    if (inlineInp) {
+      unlockField(inlineInp);
+      inlineInp.value = targetInput.value || '';
+      inlineInp.focus();
+    }
+  }
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target && e.target.closest && e.target.closest('button');
+    if (!btn) return;
+    const txt = (btn.textContent || '').trim();
+    if (!/paste/i.test(txt)) return;
+
+    const targetInput = findRefInput();
+    if (!targetInput) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    unlockAllWalletInputs();
+
     if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
       try {
-        text = await navigator.clipboard.readText();
+        const clip = (await navigator.clipboard.readText() || '').trim();
+        if (clip) {
+          setInputValue(targetInput, clip);
+          const statusEl = document.getElementById('wallet-status');
+          if (statusEl) statusEl.textContent = '✅ Transaction ID ተለጥፏል።';
+          return;
+        }
       } catch (_) {}
     }
 
-    if (text && text.trim()) {
-      input.value = text.trim();
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      return;
-    }
+    // Do NOT steal focus to an offscreen textarea (prevents keyboard flicker)
+    showInlinePasteBox(targetInput);
+    const statusEl = document.getElementById('wallet-status');
+    if (statusEl) statusEl.textContent = '⌨️ በሚታየው ሳጥን ላይ በቀጥታ Paste ይበሉና «አስገባ» ይጫኑ።';
+  }, true);
 
-    // Fallback for WebViews that block clipboard.readText():
-    const helperId = 'atb-manual-paste-helper';
-    let helper = document.getElementById(helperId);
-    if (!helper) {
-      helper = document.createElement('textarea');
-      helper.id = helperId;
-      helper.style.position = 'fixed';
-      helper.style.left = '-9999px';
-      helper.style.top = '0';
-      helper.style.opacity = '0';
-      document.body.appendChild(helper);
-    }
-    helper.value = '';
-    helper.focus();
-    try { document.execCommand('paste'); } catch (_) {}
-    setTimeout(() => {
-      const pasted = (helper.value || '').trim();
-      if (pasted) {
-        input.value = pasted;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      } else {
-        input.focus();
-        const statusEl = document.getElementById('wallet-status');
-        if (statusEl) statusEl.textContent = 'ሳጥኑ ተመርጧል — በKeyboard ላይ Paste ይጫኑ ወይም በእጅ ያስገቡ።';
-      }
-    }, 120);
-  }
-
-  document.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest && e.target.closest('button');
-    if (!btn) return;
-    const label = (btn.textContent || '').trim();
-    if (/paste/i.test(label) && btn.closest && btn.closest('#wallet, .wallet, [data-tab="wallet"], .wallet-section, body')) {
-      const refExists = findRefInput();
-      if (refExists) {
-        e.preventDefault();
-        e.stopPropagation();
-        smartPasteIntoRef();
-      }
+  document.addEventListener('focusin', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+      unlockField(e.target);
     }
   }, true);
 
-  setInterval(unlockWalletInputs, 1000);
-  window.addEventListener('DOMContentLoaded', unlockWalletInputs);
+  window.addEventListener('DOMContentLoaded', unlockAllWalletInputs);
 })();
 </script>
 
