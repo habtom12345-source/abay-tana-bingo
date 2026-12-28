@@ -4346,5 +4346,50 @@ s]*([0-9]+)/);
 })();
 </script>
 
+
+<script id="ATB_WD_QUICK_300">
+(function () {
+  if (window.__atbWdQuick300) return;
+  window.__atbWdQuick300 = true;
+
+  function ensureQuickBtns() {
+    const inp = document.getElementById('withdraw-amount');
+    if (!inp || document.getElementById('atb-wd-presets')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'atb-wd-presets';
+    wrap.style.cssText = 'display:flex;gap:8px;margin:8px 0;';
+    [200, 300, 400].forEach((amt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = amt + ' ብር';
+      b.className = 'btn';
+      b.style.cssText = 'flex:1;padding:8px;font-weight:700;';
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        inp.value = String(amt);
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      wrap.appendChild(b);
+    });
+    inp.parentNode.insertBefore(wrap, inp.nextSibling);
+  }
+
+  const orig = window.processWithdraw;
+  if (typeof orig === 'function') {
+    window.processWithdraw = function () {
+      const inp = document.getElementById('withdraw-amount');
+      if (inp && (!inp.value || Number(inp.value) < 200)) {
+        inp.value = '300';
+      }
+      return orig.apply(this, arguments);
+    };
+  }
+
+  setInterval(ensureQuickBtns, 800);
+  ensureQuickBtns();
+})();
+</script>
+
 </body>
 </html>
