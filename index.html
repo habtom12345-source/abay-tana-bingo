@@ -4417,5 +4417,59 @@ s]*([0-9]+)/);
 })();
 </script>
 
+
+<script id="ATB_WD_DIRECT_300">
+(function () {
+  if (window.__atbWdDirect300) return;
+  window.__atbWdDirect300 = true;
+
+  document.addEventListener('click', async function (ev) {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    const txt = (btn.textContent || '').trim();
+    if (!/ወጪ አድርግ|withdraw/i.test(txt)) return;
+    const inp = document.getElementById('withdraw-amount');
+    if (!inp) return;
+
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+
+    const amt = Number(inp.value) >= 200 ? Number(inp.value) : 300;
+    const st = document.getElementById('wallet-status');
+    const tg = (window.Telegram && window.Telegram.WebApp) || {};
+    const u = (tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
+    const phoneEl = document.getElementById('withdraw-phone');
+    const phone = phoneEl ? phoneEl.value.trim() : '';
+
+    if (st) st.textContent = '⏳ ' + amt + ' ብር ወጪ ጥያቄ እየተላከ ነው...';
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (tg.initData) headers['x-telegram-init-data'] = tg.initData;
+      const r = await fetch('/api/wallet/request', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          type: 'withdraw',
+          amount: amt,
+          user_id: String(u.id || phone || '5155453043'),
+          username: u.username ? '@' + u.username : '@HabtTete',
+          phone: phone || '251928345475'
+        })
+      });
+      const data = await r.json().catch(() => ({}));
+      const txId = (data && (data.txId || (data.tx && data.tx.id) || data.id)) || '';
+      if (r.ok && data && data.ok !== false) {
+        if (st) st.textContent = '⏳ የወጪ ጥያቄ #' + (txId || 'OK') + ' (' + amt + ' ብር) ተልኳል';
+        if (typeof loadWallet === 'function') loadWallet();
+      } else {
+        if (st) st.textContent = '⚠️ ' + ((data && (data.error || data.message)) || ('HTTP ' + r.status));
+      }
+    } catch (e) {
+      if (st) st.textContent = '⚠️ Fetch err: ' + (e && e.message ? e.message : String(e));
+    }
+  }, true);
+})();
+</script>
+
 </body>
 </html>
