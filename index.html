@@ -350,7 +350,7 @@
 #screen-profile #atb-share-contact-btn,
 #screen-profile #atb-go-profile-contact,
 #screen-profile #atb-sc-status,
-#screen-profile button[id*="contact" i] {
+#screen-profile button[id*="contact] {
   display: none !important;
 }
 </style>
@@ -2463,8 +2463,8 @@ async function pollServerPhone() {
     const locked = Boolean(window.__VERIFIED_PHONE_LOCKED__);
     if (!locked) return;
     const selectors = [
-      "input[name*=phone i]",
-      "input[id*=phone i]",
+      "input[name*=phone]",
+      "input[id*=phone]",
       "input[placeholder*=ስልክ]",
       "input[placeholder*=251]"
     ];
@@ -3540,7 +3540,7 @@ s]*([0-9]+)/);
 
   function hasPhoneValue() {
     if (contactShared) return true;
-    const inputs = document.querySelectorAll('input[type="tel"], input[name*="phone" i], input[id*="phone" i], input[placeholder*="ስልክ"], input[placeholder*="251"]');
+    const inputs = (function(){try{return document.querySelectorAll('input[type="tel"], input[name*="phone], input[id*="phone], input[placeholder*="ስልክ"], input[placeholder*="251"]');}catch(_){return document.querySelectorAll('input[type="tel"]');}})();
     for (const inp of inputs) {
       const v = String(inp.value || '').replace(/D/g, '');
       if (v.length >= 9) return true;
@@ -3561,7 +3561,7 @@ s]*([0-9]+)/);
       if (el.children.length > 2) continue;
       const t = (el.textContent || '').trim();
       if (/Share Contact/i.test(t) && /ወጪ|ፕሮፋይል|መጀመሪያ/.test(t)) {
-        const box = el.closest('[id*="warn" i], [class*="warn" i], [id*="alert" i], [class*="alert" i], [style*="background"]') || el;
+        const box = el.closest('[id*="warn], [class*="warn" i], [id*="alert], [class*="alert" i], [style*="background"]') || el;
         box.style.setProperty('display', 'none', 'important');
       }
     }
