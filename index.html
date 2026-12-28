@@ -3954,5 +3954,117 @@ s]*([0-9]+)/);
   };
 })();
 </script>
+<script id="ATB_KILL_RED_BAR_JS">
+(function () {
+  if (window.__atbKillRedBar) return;
+  window.__atbKillRedBar = true;
+
+  function nukeEmptyRedBars() {
+    var els = document.querySelectorAll('div,p,span,section');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (!el || el === document.body || el === document.documentElement) continue;
+      if (el.id === 'atb-wd-status-banner') continue;
+      var txt = (el.textContent || '').replace(/s+/g, '');
+      var r = el.getBoundingClientRect();
+      var cs = getComputedStyle(el);
+      var bg = cs.backgroundColor || '';
+      var rgba = bg.match(/rgba?((d+),s*(d+),s*(d+)/);
+      var reddish = rgba && Number(rgba[1]) > 95 && Number(rgba[2]) < 85 && Number(rgba[3]) < 75;
+      if (txt === '' && reddish && r.width > 120 && r.height >= 14 && r.height <= 120 && r.top > window.innerHeight * 0.55) {
+        el.style.setProperty('display', 'none', 'important');
+        el.style.setProperty('opacity', '0', 'important');
+        el.style.setProperty('height', '0', 'important');
+        el.style.setProperty('padding', '0', 'important');
+        el.style.setProperty('margin', '0', 'important');
+      }
+    }
+    var btns = document.querySelectorAll('button');
+    for (var j = 0; j < btns.length; j++) {
+      var b = btns[j];
+      var bt = (b.textContent || '').trim();
+      if (bt.indexOf('ወጭ አድርግ') !== -1 || bt.toLowerCase().indexOf('withdraw') !== -1) {
+        b.disabled = false;
+        b.removeAttribute('disabled');
+        b.style.pointerEvents = 'auto';
+        b.style.opacity = '1';
+      }
+    }
+  }
+
+  function showToast(msg, isErr) {
+    nukeEmptyRedBars();
+    var bar = document.getElementById('atb-wd-status-banner');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'atb-wd-status-banner';
+      bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:78px;z-index:2147483647;padding:12px 14px;border-radius:10px;color:#fff;font-size:14px;font-weight:700;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.45);';
+      document.body.appendChild(bar);
+    }
+    bar.textContent = msg;
+    bar.style.display = 'block';
+    bar.style.opacity = '1';
+    bar.style.background = isErr ? '#8b261d' : '#1b6b43';
+    clearTimeout(window.__atbWdTimer);
+    window.__atbWdTimer = setTimeout(function () {
+      bar.style.display = 'none';
+    }, 4500);
+  }
+
+  setInterval(nukeEmptyRedBars, 400);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', nukeEmptyRedBars);
+  } else {
+    nukeEmptyRedBars();
+  }
+
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    var label = (btn.textContent || '').trim();
+    if (label.indexOf('ወጭ አድርግ') === -1) return;
+    if (typeof window.processWithdraw === 'function') {
+      try {
+        var r = window.processWithdraw();
+        if (r && typeof r.catch === 'function') {
+          r.catch(function (e) {
+            showToast('ወጭ ስህተት: ' + (e && e.message ? e.message : 'failed'), true);
+          });
+        }
+      } catch (e) {
+        showToast('ወጭ ስህተት: ' + (e && e.message ? e.message : 'failed'), true);
+      }
+    }
+  }, true);
+
+  var origFetch = window.fetch;
+  window.fetch = async function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    var bodyObj = null;
+    try {
+      if (init && typeof init.body === 'string') bodyObj = JSON.parse(init.body);
+    } catch (_) {}
+    var isWd =
+      url.indexOf('/api/wallet/withdraw') !== -1 ||
+      (url.indexOf('/api/wallet/request') !== -1 && bodyObj && bodyObj.type === 'withdraw');
+
+    var res = await origFetch.apply(this, arguments);
+    if (isWd) {
+      var raw = '';
+      try { raw = await res.clone().text(); } catch (_) {}
+      var data = null;
+      try { data = raw ? JSON.parse(raw) : null; } catch (_) {}
+      var amt = (data && data.tx && data.tx.amount != null) ? data.tx.amount : (bodyObj && bodyObj.amount ? bodyObj.amount : '');
+      if (res.ok && (!data || data.ok !== false)) {
+        showToast(amt ? ('የ' + amt + ' ብር ወጭ ጥያቄዎ ተልኳል') : 'የወጭ ጥያቄዎ ተልኳል', false);
+      } else {
+        var err = (data && (data.error || data.message)) || raw || ('HTTP ' + res.status);
+        showToast('ወጭ አልተሳካም: ' + String(err).slice(0, 140), true);
+      }
+    }
+    return res;
+  };
+})();
+</script>
 </body>
 </html>
