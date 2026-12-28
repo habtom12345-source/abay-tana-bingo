@@ -488,7 +488,8 @@ io.on("connection", (socket) => {
     if (typeof room !== "undefined" && typeof atbIsRoundLocked === "function" && atbIsRoundLocked(room)) { atbRestoreLiveRoundIfDropped(room); return; }
     players.delete(socket.id);
     for (const room of rooms.values()) {
-      if (room.picks.delete(socket.id)) emitRoomState(room);
+      const isLiveRound = room.status === "playing" || room.status === "calling" || room.phase === "playing" || room.phase === "calling" || room.inProgress === true;
+    if (!isLiveRound && room.picks.delete(socket.id)) emitRoomState(room);
     }
   });
 });
