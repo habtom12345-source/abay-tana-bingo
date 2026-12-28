@@ -390,7 +390,9 @@ const { requireAdminKey, requireTelegramAuth } = require('./telegramAuth');
 app.post('/api/wallet/deposit', requireTelegramAuth, (req, res) => {
   try {
     const data = recordDeposit({ ...req.body, staffName: req.body.staffName || 'habtom' });
-    res.json({ ok: true, ...data });
+    // ATB_WD_RESPONSE_NORMALIZED
+      const outTx = wdTx || data;
+      res.json({ ok: true, txId: outTx && outTx.id ? outTx.id : '', status: (outTx && outTx.status) || 'pending', ...data });
   } catch (e) {
     res.status(400).json({ ok: false, error: e.message });
   }
