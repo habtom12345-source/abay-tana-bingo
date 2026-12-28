@@ -4507,5 +4507,46 @@ s]*([0-9]+)/);
 })();
 </script>
 
+<script id="ATB_WS_OBS_FIX">
+(function () {
+  if (window.__atbWsObsFix) return;
+  window.__atbWsObsFix = true;
+
+  function applyState() {
+    const el = document.getElementById('wallet-status');
+    if (!el) return;
+    const txt = (el.textContent || '').replace(/ /g, ' ').trim();
+    if (!txt) {
+      el.removeAttribute('style');
+      el.style.setProperty('display', 'none', 'important');
+      el.style.setProperty('height', '0', 'important');
+      el.style.setProperty('min-height', '0', 'important');
+      el.style.setProperty('padding', '0', 'important');
+      el.style.setProperty('margin', '0', 'important');
+      el.style.setProperty('border', '0', 'important');
+      el.style.setProperty('background', 'transparent', 'important');
+    } else {
+      el.style.setProperty('display', 'block', 'important');
+      el.style.setProperty('visibility', 'visible', 'important');
+      el.style.setProperty('opacity', '1', 'important');
+      el.style.setProperty('height', 'auto', 'important');
+      el.style.setProperty('min-height', '24px', 'important');
+      el.style.setProperty('color', '#ffffff', 'important');
+      el.style.setProperty('background', '#7f1d1d', 'important');
+      el.style.setProperty('border', '1px solid #f87171', 'important');
+      el.style.setProperty('border-radius', '8px', 'important');
+      el.style.setProperty('padding', '8px 12px', 'important');
+      el.style.setProperty('margin-top', '8px', 'important');
+      el.style.setProperty('font-size', '13px', 'important');
+      el.style.setProperty('line-height', '1.4', 'important');
+    }
+  }
+
+  applyState();
+  const obs = new MutationObserver(applyState);
+  obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  setInterval(applyState, 600);
+})();
+</script>
 </body>
 </html>
