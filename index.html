@@ -3625,7 +3625,7 @@ s]*([0-9]+)/);
 
   const obs = new MutationObserver(() => hideContactWarning());
   obs.observe(document.documentElement, { childList: true, subtree: true });
-  setInterval(hideContactWarning, 1500);
+  setInterval(() => { if (window.atbIsUserTyping && window.atbIsUserTyping()) return; hideContactWarning(); }, 1500);
   hideContactWarning();
 })();
 </script>
@@ -3748,7 +3748,7 @@ s]*([0-9]+)/);
   }
   var obs = new MutationObserver(killEmptyWarnBoxes);
   if (document.documentElement) obs.observe(document.documentElement, { childList: true, subtree: true });
-  setInterval(killEmptyWarnBoxes, 400);
+  setInterval(() => { if (window.atbIsUserTyping && window.atbIsUserTyping()) return; killEmptyWarnBoxes(); }, 400);
   killEmptyWarnBoxes();
 })();
 </script>
@@ -3808,7 +3808,7 @@ s]*([0-9]+)/);
     requestAnimationFrame(nukeBanner);
     setTimeout(nukeBanner, 120);
   }, true);
-  setInterval(nukeBanner, 300);
+  setInterval(() => { if (window.atbIsUserTyping && window.atbIsUserTyping()) return; nukeBanner(); }, 300);
   nukeBanner();
 })();
 </script>
@@ -3953,7 +3953,7 @@ s]*([0-9]+)/);
     }
   }
 
-  setInterval(cleanEmptyRedLines, 500);
+  setInterval(() => { if (window.atbIsUserTyping && window.atbIsUserTyping()) return; cleanEmptyRedLines(); }, 500);
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', cleanEmptyRedLines);
   } else {
@@ -4052,7 +4052,7 @@ s]*([0-9]+)/);
     }, 4500);
   }
 
-  setInterval(nukeEmptyRedBars, 400);
+  setInterval(() => { if (window.atbIsUserTyping && window.atbIsUserTyping()) return; nukeEmptyRedBars(); }, 400);
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', nukeEmptyRedBars);
   } else {
@@ -4191,7 +4191,7 @@ s]*([0-9]+)/);
     wasPlaying = true;
   }
 
-  setInterval(syncPlayerCountNodes, 1000);
+  setInterval(() => { if (window.atbIsUserTyping && window.atbIsUserTyping()) return; syncPlayerCountNodes(); }, 1000);
 })();
 </script>
 
@@ -4231,7 +4231,7 @@ s]*([0-9]+)/);
     }
   }
 
-  setInterval(updateBadge, 800);
+  setInterval(() => { if (window.atbIsUserTyping && window.atbIsUserTyping()) return; updateBadge(); }, 800);
 })();
 </script>
 
@@ -4442,5 +4442,6 @@ s]*([0-9]+)/);
 })();
 </script>
 
+<script id="ATB_SKIP_INTERVALS_WHILE_TYPING">window.__atbSkipIntervalsWhileTyping=true;</script>
 </body>
 </html>
