@@ -401,7 +401,7 @@
         <div class="pick-stat-strip">
           <div class="pick-stat-box"><div class="pick-stat-lbl">መደብ</div><div class="pick-stat-val"><span id="lbl-stake">10</span> ብር</div></div>
           <div class="pick-stat-box"><div class="pick-stat-lbl">ባላንስ</div><div class="pick-stat-val"><span id="pick-bal-display">100</span></div></div>
-          <div class="pick-stat-box"><div class="pick-stat-lbl">Countdown</div><div class="pick-stat-val timer-val" id="pick-countdown">70s</div></div>
+          <div class="pick-stat-box"><div class="pick-stat-lbl">Countdown</div><div class="pick-stat-val timer-val" id="pick-countdown">60s</div></div>
         </div>
       </div>
       <div class="grid-picker" id="card-picker"></div>
@@ -4153,6 +4153,45 @@ s]*([0-9]+)/);
     } catch (_) {}
     return res;
   };
+})();
+</script>
+
+
+<script id="ATB_FREEZE_LIVE_PLAYER_COUNT">
+(function () {
+  if (window.__atbFreezeLivePlayers) return;
+  window.__atbFreezeLivePlayers = true;
+  let lockedLiveCount = 0;
+  let wasPlaying = false;
+
+  function isGameLive() {
+    const body = document.body;
+    if (body && (body.dataset.gameState === 'playing' || body.classList.contains('game-playing'))) return true;
+    const txt = (document.body && document.body.innerText) || '';
+    return /lives*game|drawing|calling|ጨዋታ እየተካሄደ/i.test(txt);
+  }
+
+  function syncPlayerCountNodes() {
+    const playing = isGameLive();
+    if (!playing) {
+      wasPlaying = false;
+      lockedLiveCount = 0;
+      return;
+    }
+    const candidates = document.querySelectorAll('[data-players-count], #players-count, #live-players-count, .players-count');
+    candidates.forEach((el) => {
+      const n = parseInt((el.textContent || '').replace(/[^0-9]/g, ''), 10);
+      if (!isNaN(n) && n > 0) {
+        if (!wasPlaying || n > lockedLiveCount) lockedLiveCount = n;
+        if (lockedLiveCount > 0 && n < lockedLiveCount) {
+          el.textContent = el.textContent.replace(/[0-9]+/, String(lockedLiveCount));
+        }
+      }
+    });
+    wasPlaying = true;
+  }
+
+  setInterval(syncPlayerCountNodes, 1000);
 })();
 </script>
 

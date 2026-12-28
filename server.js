@@ -82,7 +82,7 @@ const io = new Server(server);
 
 const PORT = process.env.PORT || 3000;
 const STAKES = [5, 10, 20];
-const PICK_SECONDS = 70;
+const PICK_SECONDS = 60;
 const NEXT_PICK_SECONDS = 5;
 const DERASH_RATE = 0.75;
 
@@ -167,6 +167,22 @@ function emitRoomState(room) {
     totalCardsCount,
     takenCards: getTakenCards(room)
   });
+}
+
+
+// ATB_LOCK_LIVE_PLAYERS
+function atbGetLockedPlayerCount(room, fallbackCount) {
+  if (!room) return Number(fallbackCount) || 0;
+  const isLive = room.status === 'playing' || room.phase === 'playing' || room.inProgress === true || Boolean(room.startedAt);
+  const current = Number(fallbackCount || room.playersCount || (room.players && (room.players.size || room.players.length)) || 0);
+  if (isLive) {
+    if (!room.lockedPlayerCount || room.lockedPlayerCount < current) {
+      room.lockedPlayerCount = current;
+    }
+    return room.lockedPlayerCount;
+  }
+  room.lockedPlayerCount = current;
+  return current;
 }
 
 function startPicking(room) {
