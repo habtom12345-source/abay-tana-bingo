@@ -4471,5 +4471,44 @@ s]*([0-9]+)/);
 })();
 </script>
 
+
+<style id="ATB_WS_FIX_STYLE">
+  #wallet-status:empty, .wallet-status:empty { display: none !important; }
+  #wallet-status:not(:empty) {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    color: #ffffff !important;
+    background: #7f1d1d !important;
+    border: 1px solid #f87171 !important;
+    border-radius: 8px !important;
+    padding: 8px 12px !important;
+    margin-top: 8px !important;
+    font-size: 13px !important;
+    line-height: 1.4 !important;
+  }
+</style>
+<script id="ATB_WS_FIX">
+(function () {
+  if (window.__atbWsFix) return;
+  window.__atbWsFix = true;
+  function syncWs() {
+    const el = document.getElementById('wallet-status');
+    if (!el) return;
+    const t = (el.textContent || '').trim();
+    if (!t) {
+      el.style.setProperty('display', 'none', 'important');
+    } else {
+      el.style.setProperty('display', 'block', 'important');
+      el.style.setProperty('color', '#ffffff', 'important');
+      el.style.setProperty('visibility', 'visible', 'important');
+      el.style.setProperty('opacity', '1', 'important');
+    }
+  }
+  setInterval(syncWs, 400);
+  syncWs();
+})();
+</script>
+
 </body>
 </html>
