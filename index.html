@@ -2386,5 +2386,20 @@
   }, 15000);
 })();
 </script>
+
+<script id="atb-sync-on-open">
+(function () {
+  function runSync() {
+    if (typeof forceServerBalanceSync === "function") {
+      try { forceServerBalanceSync(); } catch (_) {}
+    }
+  }
+  window.addEventListener("DOMContentLoaded", () => setTimeout(runSync, 200));
+  window.addEventListener("pageshow", () => setTimeout(runSync, 200));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") setTimeout(runSync, 200);
+  });
+})();
+</script>
 </body>
 </html>
