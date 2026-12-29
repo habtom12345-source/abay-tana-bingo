@@ -578,6 +578,29 @@ async function grantWelcomeBonusIfNeeded(userId) {
   if (!process.env.DATABASE_URL) return;
   const { Pool } = require('pg');
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+// ATB_PERSISTENT_APPROVED_REFS
+(async () => {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS atb_approved_refs (
+        ref_key TEXT PRIMARY KEY,
+        tx_id TEXT,
+        user_id TEXT,
+        amount NUMERIC,
+        approved_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    const r = await pool.query("SELECT ref_key FROM atb_approved_refs");
+    for (const row of r.rows || []) {
+      if (row && row.ref_key) {
+        atbApprovedRefs.add(String(row.ref_key));
+        atbUsedRefs.add(String(row.ref_key));
+      }
+    }
+  } catch (e) {
+    console.error("atb_approved_refs init error:", e && e.message ? e.message : e);
+  }
+})();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -702,7 +725,14 @@ app.post('/webhook', express.json(), async (req, res) => {
         const alreadyApprovedInStore = Array.from(atbTxStore.values()).some(
         t => t && t.id !== txId && t.status === 'approved' && normRef(t.ref) === refKey
       );
-      if (action === 'tx_approve' && refKey && (atbApprovedRefs.has(refKey) || alreadyApprovedInStore)) {
+      let alreadyApprovedInDb = false;
+      if (action === 'tx_approve' && refKey && typeof pool !== 'undefined' && pool && typeof pool.query === 'function') {
+        try {
+          const q = await pool.query("SELECT 1 FROM atb_approved_refs WHERE ref_key = $1 LIMIT 1", [refKey]);
+          alreadyApprovedInDb = !!(q && q.rowCount > 0);
+        } catch (_) {}
+      }
+      if (action === 'tx_approve' && refKey && (atbApprovedRefs.has(refKey) || alreadyApprovedInStore || alreadyApprovedInDb)) {
           await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: '⛔ ይህ Ref (' + refKey + ') ቀድሞ ጸድቋል', show_alert: true });
         return;
           return res.sendStatus(200);
@@ -722,6 +752,12 @@ app.post('/webhook', express.json(), async (req, res) => {
         const kindAm = tx.type === 'withdraw' ? 'ወጪ (Withdraw)' : 'ገቢ (Deposit)';
         if (tx.status === 'approved') {
           if (refKey) { atbApprovedRefs.add(refKey); atbUsedRefs.add(refKey); }
+          if (typeof pool !== 'undefined' && pool && typeof pool.query === 'function') {
+            pool.query(
+              "INSERT INTO atb_approved_refs (ref_key, tx_id, user_id, amount) VALUES ($1, $2, $3, $4) ON CONFLICT (ref_key) DO NOTHING",
+              [refKey, String(txId || ''), String(tx.userId || ''), Number(tx.amount || 0)]
+            ).catch(() => {});
+          }
           if (action === 'tx_approve' && tx.type !== 'withdraw') { adjustPlayerBalance(tx.userId, Number(tx.amount || 0)); }
           if (tx.userId && /^\d+$/.test(String(tx.userId))) {
             await tgApi('sendMessage', {
