@@ -4505,5 +4505,54 @@ s]*([0-9]+)/);
 })();
 </script>
 
+
+<style id="ATB_FOOTER_RED_OFF">
+  #screen-wallet .card-box > div:last-child:empty,
+  #screen-wallet .card-box > .status-note,
+  #screen-wallet [id*="status"]:empty,
+  #screen-wallet .status-note {
+    display: none !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  #screen-wallet .card-box {
+    background-image: none !important;
+  }
+</style>
+<script id="ATB_FOOTER_RED_OFF_JS">
+(function () {
+  if (window.__atbFooterRedOff) return;
+  window.__atbFooterRedOff = true;
+  function clearFooterRed() {
+    const sw = document.getElementById('screen-wallet');
+    if (!sw) return;
+    sw.querySelectorAll('div, p, span').forEach((el) => {
+      if (el.closest('button, input, select, textarea, nav')) return;
+      const txt = (el.textContent || '').replace(/ /g, ' ').trim();
+      const cs = getComputedStyle(el);
+      const m = (cs.backgroundColor || '').match(/rgba?((d+),s*(d+),s*(d+)/i);
+      const isRed = m && Number(m[1]) >= 100 && Number(m[2]) <= 75 && Number(m[3]) <= 75;
+      const rect = el.getBoundingClientRect();
+      const isBottomStrip = rect.width > 120 && rect.height >= 8 && rect.height <= 90;
+      if (isRed && (!txt || isBottomStrip)) {
+        el.style.setProperty('background', 'transparent', 'important');
+        el.style.setProperty('background-color', 'transparent', 'important');
+        el.style.setProperty('border-color', 'transparent', 'important');
+        if (!txt) el.style.setProperty('display', 'none', 'important');
+      }
+    });
+  }
+  clearFooterRed();
+  new MutationObserver(clearFooterRed).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(clearFooterRed, 300);
+})();
+</script>
+
 </body>
 </html>
