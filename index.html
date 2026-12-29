@@ -639,6 +639,10 @@
       if (sub === "history") renderTransactions();
     }
     function openWalletForm(mode) {
+    if (mode === "withdraw") {
+      const f = document.getElementById("atb-wallet-footer-msg");
+      if (f) { f.textContent = ""; f.style.display = "none"; }
+    }
       switchWalletSubtab("balance");
       document.getElementById("wpanel-deposit").classList.toggle("hidden", mode !== "deposit");
       document.getElementById("wpanel-withdraw").classList.toggle("hidden", mode !== "withdraw");
@@ -2231,6 +2235,7 @@
 </script>
 
 
+
 <script id="atb-footer-status-sync">
 (function () {
   function getUid() {
@@ -2239,9 +2244,49 @@
       || localStorage.getItem("atb_tg_id")
       || "";
   }
-  function findFooterStatusEl() {
-    const nodes = Array.from(document.querySelectorAll("div, p, span"));
-    return nodes.find(el => el.children.length === 0 && /ጥያቄs*#|ለማጽደቅ ተልኳል|ጸድቋል|ውድቅ ተደርጓል/.test(el.textContent || ""));
+  function getOrCreateFooterEl() {
+    let el = document.getElementById("atb-wallet-footer-msg");
+    if (!el) {
+      const nodes = Array.from(document.querySelectorAll("div, p, span"));
+      el = nodes.find(n => n.children.length === 0 && /ጥያቄs*#|ለማጽደቅ ተልኳል|ጸድቋል|ውድቅ ተደርጓል/.test(n.textContent || ""));
+    }
+    if (!el) {
+      const wv = document.getElementById("wview-balance") || document.getElementById("screen-wallet");
+      if (wv) {
+        el = document.createElement("div");
+        el.id = "atb-wallet-footer-msg";
+        el.style.cssText = "margin-top:10px;font-size:12px;font-weight:700;text-align:center;";
+        wv.appendChild(el);
+      }
+    }
+    return el;
+  }
+  function applyStatusToEl(el, item) {
+    if (!el || !item) return false;
+    const st = String(item.status || "").toLowerCase();
+    const ref = item.tx_id || item.id || item.ref || "";
+    const amt = item.amount != null ? item.amount : "";
+    const refPart = ref ? "#" + ref + " " : "";
+    const amtPart = amt !== "" ? "(" + amt + " ብር) " : "";
+    if (st === "approved") {
+      el.style.display = "";
+      el.textContent = "✅ ጥያቄ " + refPart + amtPart + "ጸድቋል።";
+      el.style.color = "#6ee7b7";
+      return true;
+    }
+    if (st === "rejected") {
+      el.style.display = "";
+      el.textContent = "❌ ጥያቄ " + refPart + amtPart + "ውድቅ ተደርጓል።";
+      el.style.color = "#fca5a5";
+      return true;
+    }
+    if (st === "pending") {
+      el.style.display = "";
+      el.textContent = "⏳ ጥያቄ " + refPart + amtPart + "ለማጽደቅ ተልኳል።";
+      el.style.color = "#fde68a";
+      return false;
+    }
+    return false;
   }
   async function syncWalletFooterStatus() {
     const uid = getUid();
@@ -2250,23 +2295,24 @@
       const res = await fetch("/api/wallet/history?user_id=" + encodeURIComponent(uid), { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
-      const list = Array.isArray(data) ? data : (data.history || data.transactions || data.requests || []);
+      const list = Array.isArray(data) ? data : (data.history || data.transactions || data.requests || data.items || []);
       if (!Array.isArray(list) || !list.length) return;
       const latest = list[0];
-      const st = String(latest.status || "").toLowerCase();
-      const ref = latest.tx_id || latest.id || latest.ref || "";
-      const amt = latest.amount != null ? latest.amount : "";
-      const el = findFooterStatusEl();
-      if (!el) return;
-      const refPart = ref ? "#" + ref + " " : "";
-      const amtPart = amt !== "" ? "(" + amt + " ብር) " : "";
-      if (st === "approved") {
-        el.textContent = "✅ ጥያቄ " + refPart + amtPart + "ጸድቋል።";
-        el.style.color = "#6ee7b7";
-        if (typeof refreshWalletBalance === "function") refreshWalletBalance();
-      } else if (st === "rejected") {
-        el.textContent = "❌ ጥያቄ " + refPart + amtPart + "ውድቅ ተደርጓል።";
-        el.style.color = "#fca5a5";
+      const el = getOrCreateFooterEl();
+      const finalized = applyStatusToEl(el, latest);
+      if (finalized && typeof refreshWalletBalance === "function") {
+        const bRes = await fetch("/api/wallet/balance?user_id=" + encodeURIComponent(uid), { cache: "no-store" });
+        if (bRes.ok) {
+          const bData = await bRes.json();
+          const nextBal = typeof bData.balance === "number" ? bData.balance : Number(bData.balance);
+          if (!Number.isNaN(nextBal) && typeof balance !== "undefined") {
+            balance = nextBal;
+            if (typeof saveState === "function") saveState();
+            const wb = document.getElementById("wallet-bal"); if (wb) wb.textContent = formatBirr(balance);
+            const pb = document.getElementById("prof-bal"); if (pb) pb.textContent = formatBirr(balance);
+            const tb = document.getElementById("top-bal"); if (tb) tb.textContent = formatBirr(balance);
+          }
+        }
       }
     } catch (_) {}
   }
@@ -2281,12 +2327,13 @@
     socket.on("balance_update", () => { syncWalletFooterStatus(); });
   }
   setInterval(() => {
-    const el = findFooterStatusEl();
+    const el = getOrCreateFooterEl();
     if (el && /ለማጽደቅ ተልኳል|pending/i.test(el.textContent || "")) {
       syncWalletFooterStatus();
     }
-  }, 10000);
-  document.addEventListener("DOMContentLoaded", () => setTimeout(syncWalletFooterStatus, 1500));
+  }, 6000);
+  document.addEventListener("DOMContentLoaded", () => setTimeout(syncWalletFooterStatus, 1200));
+  window.addEventListener("focus", syncWalletFooterStatus);
 })();
 </script>
 </body>
