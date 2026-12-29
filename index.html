@@ -4540,29 +4540,30 @@ s]*([0-9]+)/);
 </script>
 
 
-<script id="ATB_SAFE_INPUT_UNLOCK">
-(function () {
-  if (window.__atbSafeInputUnlock) return;
-  window.__atbSafeInputUnlock = true;
-  const el = document.getElementById('wallet-status');
-  if (el) el.remove();
 
-  function unlock(target) {
-    const root = target && target.closest ? (target.closest('#screen-wallet, #screen-profile') || document) : document;
-    root.querySelectorAll('input, textarea').forEach((inp) => {
-      if (inp.dataset.keepReadonly === '1') return;
-      inp.removeAttribute('readonly');
-      inp.removeAttribute('disabled');
-      inp.readOnly = false;
-      inp.disabled = false;
-      inp.style.setProperty('pointer-events', 'auto', 'important');
-    });
+<script id="ATB_INPUT_PRIORITY_FIX">
+(function () {
+  if (window.__atbInputPriorityFix) return;
+  window.__atbInputPriorityFix = true;
+
+  function isTarget(t) {
+    return !!(t && t.closest && t.closest('#screen-wallet input, #screen-wallet textarea, #screen-profile input, #screen-profile textarea'));
   }
 
-  document.addEventListener('pointerdown', (e) => {
-    const inp = e.target && e.target.closest && e.target.closest('#screen-wallet input, #screen-wallet textarea, #screen-profile input, #screen-profile textarea');
-    if (inp) unlock(inp);
-  }, true);
+  ['pointerdown', 'touchstart', 'mousedown', 'click', 'keydown', 'keypress', 'beforeinput', 'input'].forEach((ev) => {
+    window.addEventListener(ev, (e) => {
+      if (!isTarget(e.target)) return;
+      const el = e.target.closest('input, textarea');
+      if (!el) return;
+      el.readOnly = false;
+      el.disabled = false;
+      el.removeAttribute('readonly');
+      el.removeAttribute('disabled');
+      if (ev === 'pointerdown' || ev === 'touchstart' || ev === 'mousedown') {
+        e.stopImmediatePropagation();
+      }
+    }, true);
+  });
 })();
 </script>
 
