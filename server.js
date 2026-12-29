@@ -584,6 +584,65 @@ async function grantWelcomeBonusIfNeeded(userId) {
   if (!process.env.DATABASE_URL) return;
   const { Pool } = require('pg');
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+// ATB_PERSISTENT_WALLET_TXS_INIT
+(async () => {
+  try {
+    if (typeof pool === 'undefined' || !pool || typeof pool.query !== 'function') return;
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS atb_wallet_txs (
+        tx_id TEXT PRIMARY KEY,
+        user_id TEXT,
+        tx_type TEXT,
+        amount NUMERIC DEFAULT 0,
+        ref_key TEXT,
+        status TEXT DEFAULT 'pending',
+        created_at BIGINT DEFAULT 0,
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        payload_json JSONB
+      )
+    `);
+    const r = await pool.query("SELECT tx_id, payload_json FROM atb_wallet_txs ORDER BY created_at DESC LIMIT 2000");
+    for (const row of r.rows || []) {
+      const tx = row && row.payload_json ? row.payload_json : null;
+      if (tx && tx.id) {
+        atbTxStore.set(String(tx.id), tx);
+      }
+    }
+  } catch (e) {
+    console.error("atb_wallet_txs init error:", e && e.message ? e.message : e);
+  }
+})();
+
+// ATB_PERSISTENT_WALLET_TXS
+function persistWalletTx(tx) {
+  try {
+    if (!tx || !tx.id) return;
+    if (typeof pool === 'undefined' || !pool || typeof pool.query !== 'function') return;
+    pool.query(
+      `INSERT INTO atb_wallet_txs (tx_id, user_id, tx_type, amount, ref_key, status, created_at, updated_at, payload_json)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8::jsonb)
+       ON CONFLICT (tx_id) DO UPDATE SET
+         user_id = EXCLUDED.user_id,
+         tx_type = EXCLUDED.tx_type,
+         amount = EXCLUDED.amount,
+         ref_key = EXCLUDED.ref_key,
+         status = EXCLUDED.status,
+         updated_at = NOW(),
+         payload_json = EXCLUDED.payload_json`,
+      [
+        String(tx.id),
+        String(tx.userId || tx.user_id || ''),
+        String(tx.type || 'deposit'),
+        Number(tx.amount || 0),
+        String(tx.ref || ''),
+        String(tx.status || 'pending'),
+        Number(tx.createdAt || Date.now()),
+        JSON.stringify(tx)
+      ]
+    ).catch(() => {});
+  } catch (_) {}
+}
+
 // ATB_PERSISTENT_BALANCE_DELTAS
 (async () => {
   try {
@@ -809,7 +868,7 @@ app.post('/webhook', express.json(), async (req, res) => {
       }
       tx.decidedBy = actorId;
         tx.decidedAt = Date.now();
-        atbTxStore.set(txId, tx);
+        atbTxStore.set(txId, tx); persistWalletTx(tx);
 
         const statusLabel = tx.status === 'approved' ? '✅ ጸድቋል (Approved)' : '❌ ተቀባይነት አላገኘም (Rejected)';
         await tgApi('editMessageText', {
@@ -1019,7 +1078,7 @@ app.post('/api/wallet/request', express.json(), async (req, res) => {
   const id = 'TX' + Date.now().toString(36).toUpperCase();
   console.log('[ATB_TX_API] id=', id, 'type=', type, 'amt=', amount, 'uid=', userId, 'staff=', getStaffChatIds());
   const tx = { id, type, amount, userId, username, phone, ref, status: 'pending', createdAt: Date.now() };
-  atbTxStore.set(id, tx);
+  atbTxStore.set(id, tx); persistWalletTx(tx);
   // ATB_TX_DIAG_LOG
   console.log('[ATB_TX] created', tx.id, 'type=', tx.type, 'amt=', tx.amount, 'uid=', tx.userId, 'staffCount=', getStaffChatIds().length);
   Promise.resolve(notifyStaffTx(tx)).then(r => console.log('[ATB_TX_TG] sent', tx.id, JSON.stringify(r))).catch(e => console.error('[ATB_TX_TG] err', tx.id, e && e.message || e));
