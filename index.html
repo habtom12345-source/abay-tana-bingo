@@ -429,10 +429,10 @@
       <div id="history-list"></div>
     </div>
 
-    <div id="screen-wallet" class="card-box hidden">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;"><div id="screen-wallet" class="card-box hidden">
       <h2>Wallet</h2>
       <div class="wallet-user-bar">
-        <div><div class="wallet-phone-lbl" id="wallet-phone-display">—</div><div class="wallet-user-sub">Username: <span id="wallet-user-display">@new_player</span></div></div>
+        <div><div class="wallet-phone-lbl" id="wallet-phone-display">—<button type="button" class="wallet-refresh-btn" id="wallet-refresh-btn" onclick="refreshWalletBalance()">↻ Refresh</button></div><div class="wallet-user-sub">Username: <span id="wallet-user-display">@new_player</span></div></div>
         <span class="verified-pill">✔ Verified</span>
       </div>
       <div class="wallet-subtabs">
@@ -440,8 +440,7 @@
         <button class="w-subtab-btn" id="wsub-history" onclick="switchWalletSubtab('history')">History</button>
       </div>
       <div id="wview-balance">
-        <div class="wallet-bal-card"><div><div class="wallet-bal-lbl">Wallet Balance</div><div class="wallet-bal-amt"><span id="wallet-bal">100</span> ብር</div></div>
-          <button type="button" class="wallet-refresh-btn" id="wallet-refresh-btn" onclick="refreshWalletBalance()">↻ Refresh</button><span>💼</span></div>
+        <div class="wallet-bal-card"><div><div class="wallet-bal-lbl">Wallet Balance</div><div class="wallet-bal-amt"><span id="wallet-bal">100</span> ብር</div></div><span>💼</span></div>
         <div class="wallet-action-pair">
           <button class="btn btn-bingo" onclick="openWalletForm('deposit')">⬇ ገቢ (Deposit)</button>
           <button class="btn btn-primary" onclick="openWalletForm('withdraw')">⬆ ወጪ (Withdraw)</button>
