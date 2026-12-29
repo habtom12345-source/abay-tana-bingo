@@ -699,7 +699,10 @@ app.post('/webhook', express.json(), async (req, res) => {
         }
 
         const refKey = normRef(tx.ref);
-        if (action === 'tx_approve' && refKey && atbApprovedRefs.has(refKey)) {
+        const alreadyApprovedInStore = Array.from(atbTxStore.values()).some(
+        t => t && t.id !== txId && t.status === 'approved' && normRef(t.ref) === refKey
+      );
+      if (action === 'tx_approve' && refKey && (atbApprovedRefs.has(refKey) || alreadyApprovedInStore)) {
           await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: '⛔ ይህ Ref (' + refKey + ') ቀድሞ ጸድቋል', show_alert: true });
         return;
           return res.sendStatus(200);
