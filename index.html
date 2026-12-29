@@ -2401,5 +2401,26 @@
   });
 })();
 </script>
+
+<script id="atb-sync-cooldown-guard">
+(function () {
+  let syncing = false;
+  let lastRun = 0;
+  const origForce = window.forceServerBalanceSync;
+  if (typeof origForce === "function") {
+    window.forceServerBalanceSync = async function () {
+      const now = Date.now();
+      if (syncing || (now - lastRun) < 2000) return;
+      syncing = true;
+      lastRun = now;
+      try {
+        return await origForce.apply(this, arguments);
+      } finally {
+        syncing = false;
+      }
+    };
+  }
+})();
+</script>
 </body>
 </html>
