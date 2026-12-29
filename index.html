@@ -217,6 +217,19 @@
         letter-spacing: 0.2px;
       }
       .live-bal-banner span { color: #ffffff; }
+
+      .wallet-refresh-btn {
+        padding: 7px 11px;
+        border-radius: 9px;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        background: rgba(255, 255, 255, 0.16);
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .wallet-refresh-btn:disabled { opacity: 0.6; cursor: default; }
 </style>
 
 <style id="atb-winner-gold-css">
@@ -450,7 +463,8 @@
           <input type="number" id="withdraw-amount" class="amt-input" min="200" placeholder="ቢያንስ 200 ብር" />
           <button class="btn btn-primary" style="width:100%;" onclick="processWithdraw()">ወጪ አድርግ</button>
         </div>
-        <div class="status-note" id="wallet-status"></div>
+        <div class="status-note" id="wallet-status">
+          <button type="button" class="wallet-refresh-btn" id="wallet-refresh-btn" onclick="refreshWalletBalance()">↻ Refresh</button></div>
       </div>
       <div id="wview-history" class="hidden"><div class="tx-title">Recent Transactions</div><div id="tx-list"></div></div>
     </div>
@@ -2173,6 +2187,39 @@
   setInterval(loadHistory, 8000);
   setTimeout(loadHistory, 1200);
 })();
+
+      async function refreshWalletBalance() {
+        const btn = document.getElementById("wallet-refresh-btn");
+        const prevText = btn ? btn.textContent : "↻ Refresh";
+        if (btn) { btn.disabled = true; btn.textContent = "..."; }
+        try {
+          const uid = (typeof playerTelegramId !== "undefined" && playerTelegramId)
+            || (typeof tgUser !== "undefined" && tgUser && tgUser.id)
+            || localStorage.getItem("atb_tg_id")
+            || "";
+          if (uid) {
+            const res = await fetch("/api/wallet/balance?user_id=" + encodeURIComponent(uid), { cache: "no-store" });
+            if (res.ok) {
+              const data = await res.json();
+              const nextBal = typeof data.balance === "number" ? data.balance : Number(data.balance);
+              if (!Number.isNaN(nextBal)) {
+                balance = nextBal;
+                if (typeof saveState === "function") saveState();
+                const wb = document.getElementById("wallet-bal"); if (wb) wb.textContent = formatBirr(balance);
+                const pb = document.getElementById("prof-bal"); if (pb) pb.textContent = formatBirr(balance);
+                const tb = document.getElementById("top-bal"); if (tb) tb.textContent = formatBirr(balance);
+              }
+            }
+          }
+          if (typeof socket !== "undefined" && socket && socket.connected) {
+            socket.emit("get_wallet_state");
+          }
+        } catch (e) {
+          console.error("wallet refresh failed", e);
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = prevText; }
+        }
+      }
 </script>
 
 </body>
