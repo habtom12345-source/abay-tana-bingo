@@ -614,7 +614,8 @@ async function grantWelcomeBonusIfNeeded(userId) {
 })();
 
 // ATB_PERSISTENT_WALLET_TXS
-function persistWalletTx(tx) {
+function (typeof persistWalletTx === 'function' ? persistWalletTx : (globalThis.persistWalletTx || (() => {})))(tx) {
+  globalThis.persistWalletTx = persistWalletTx;
   try {
     if (!tx || !tx.id) return;
     if (typeof pool === 'undefined' || !pool || typeof pool.query !== 'function') return;
@@ -868,7 +869,7 @@ app.post('/webhook', express.json(), async (req, res) => {
       }
       tx.decidedBy = actorId;
         tx.decidedAt = Date.now();
-        atbTxStore.set(txId, tx); persistWalletTx(tx);
+        atbTxStore.set(txId, tx); (typeof persistWalletTx === 'function' ? persistWalletTx : (globalThis.persistWalletTx || (() => {})))(tx);
 
         const statusLabel = tx.status === 'approved' ? '✅ ጸድቋል (Approved)' : '❌ ተቀባይነት አላገኘም (Rejected)';
         await tgApi('editMessageText', {
@@ -1078,7 +1079,7 @@ app.post('/api/wallet/request', express.json(), async (req, res) => {
   const id = 'TX' + Date.now().toString(36).toUpperCase();
   console.log('[ATB_TX_API] id=', id, 'type=', type, 'amt=', amount, 'uid=', userId, 'staff=', getStaffChatIds());
   const tx = { id, type, amount, userId, username, phone, ref, status: 'pending', createdAt: Date.now() };
-  atbTxStore.set(id, tx); persistWalletTx(tx);
+  atbTxStore.set(id, tx); (typeof persistWalletTx === 'function' ? persistWalletTx : (globalThis.persistWalletTx || (() => {})))(tx);
   // ATB_TX_DIAG_LOG
   console.log('[ATB_TX] created', tx.id, 'type=', tx.type, 'amt=', tx.amount, 'uid=', tx.userId, 'staffCount=', getStaffChatIds().length);
   Promise.resolve(notifyStaffTx(tx)).then(r => console.log('[ATB_TX_TG] sent', tx.id, JSON.stringify(r))).catch(e => console.error('[ATB_TX_TG] err', tx.id, e && e.message || e));
