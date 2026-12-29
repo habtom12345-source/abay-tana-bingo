@@ -2008,8 +2008,8 @@
           showPendingBanner('⚠️ ጥያቄውን መላክ አልተቻለም። (' + (d.error || r.status) + ')', true);
         }
       })
-      .catch(function() {
-        showPendingBanner('⚠️ የኔትወርክ ችግር አጋጥሟል።', true);
+      .catch(function(err) {
+          showPendingBanner('⚠️ የኔትወርክ ችግር አጋጥሟል። (' + (err && err.message ? err.message : 'fetch_failed') + ')', true);
       })
       .finally(function() {
         btn.disabled = false;
