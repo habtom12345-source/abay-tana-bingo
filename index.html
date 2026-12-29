@@ -230,6 +230,15 @@
         white-space: nowrap;
       }
       .wallet-refresh-btn:disabled { opacity: 0.6; cursor: default; }
+
+      .wallet-title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .wallet-title-row h2 { margin: 0; }
 </style>
 
 <style id="atb-winner-gold-css">
@@ -430,9 +439,9 @@
     </div>
 
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;"><div id="screen-wallet" class="card-box hidden">
-      <h2>Wallet</h2>
+      <div class="wallet-title-row"><h2>Wallet</h2><button type="button" class="wallet-refresh-btn" id="wallet-refresh-btn" onclick="refreshWalletBalance()">↻ Refresh</button></div>
       <div class="wallet-user-bar">
-        <div><div class="wallet-phone-lbl" id="wallet-phone-display">—<button type="button" class="wallet-refresh-btn" id="wallet-refresh-btn" onclick="refreshWalletBalance()">↻ Refresh</button></div><div class="wallet-user-sub">Username: <span id="wallet-user-display">@new_player</span></div></div>
+        <div><div class="wallet-phone-lbl" id="wallet-phone-display">—</div><div class="wallet-user-sub">Username: <span id="wallet-user-display">@new_player</span></div></div>
         <span class="verified-pill">✔ Verified</span>
       </div>
       <div class="wallet-subtabs">
