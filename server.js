@@ -701,6 +701,7 @@ app.post('/webhook', express.json(), async (req, res) => {
         const refKey = normRef(tx.ref);
         if (action === 'tx_approve' && refKey && atbApprovedRefs.has(refKey)) {
           await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: '⛔ ይህ Ref (' + refKey + ') ቀድሞ ጸድቋል', show_alert: true });
+        return;
           return res.sendStatus(200);
         }
         // ATB_USER_TX_NOTIFY
