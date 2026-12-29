@@ -2230,5 +2230,64 @@
       }
 </script>
 
+
+<script id="atb-footer-status-sync">
+(function () {
+  function getUid() {
+    return (typeof playerTelegramId !== "undefined" && playerTelegramId)
+      || (typeof tgUser !== "undefined" && tgUser && tgUser.id)
+      || localStorage.getItem("atb_tg_id")
+      || "";
+  }
+  function findFooterStatusEl() {
+    const nodes = Array.from(document.querySelectorAll("div, p, span"));
+    return nodes.find(el => el.children.length === 0 && /ጥያቄs*#|ለማጽደቅ ተልኳል|ጸድቋል|ውድቅ ተደርጓል/.test(el.textContent || ""));
+  }
+  async function syncWalletFooterStatus() {
+    const uid = getUid();
+    if (!uid) return;
+    try {
+      const res = await fetch("/api/wallet/history?user_id=" + encodeURIComponent(uid), { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : (data.history || data.transactions || data.requests || []);
+      if (!Array.isArray(list) || !list.length) return;
+      const latest = list[0];
+      const st = String(latest.status || "").toLowerCase();
+      const ref = latest.tx_id || latest.id || latest.ref || "";
+      const amt = latest.amount != null ? latest.amount : "";
+      const el = findFooterStatusEl();
+      if (!el) return;
+      const refPart = ref ? "#" + ref + " " : "";
+      const amtPart = amt !== "" ? "(" + amt + " ብር) " : "";
+      if (st === "approved") {
+        el.textContent = "✅ ጥያቄ " + refPart + amtPart + "ጸድቋል።";
+        el.style.color = "#6ee7b7";
+        if (typeof refreshWalletBalance === "function") refreshWalletBalance();
+      } else if (st === "rejected") {
+        el.textContent = "❌ ጥያቄ " + refPart + amtPart + "ውድቅ ተደርጓል።";
+        el.style.color = "#fca5a5";
+      }
+    } catch (_) {}
+  }
+  const origRefresh = window.refreshWalletBalance;
+  if (typeof origRefresh === "function") {
+    window.refreshWalletBalance = async function () {
+      await origRefresh();
+      await syncWalletFooterStatus();
+    };
+  }
+  if (typeof socket !== "undefined" && socket && typeof socket.on === "function") {
+    socket.on("balance_update", () => { syncWalletFooterStatus(); });
+  }
+  setInterval(() => {
+    const el = findFooterStatusEl();
+    if (el && /ለማጽደቅ ተልኳል|pending/i.test(el.textContent || "")) {
+      syncWalletFooterStatus();
+    }
+  }, 10000);
+  document.addEventListener("DOMContentLoaded", () => setTimeout(syncWalletFooterStatus, 1500));
+})();
+</script>
 </body>
 </html>
