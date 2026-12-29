@@ -4541,29 +4541,51 @@ s]*([0-9]+)/);
 
 
 
-<script id="ATB_INPUT_PRIORITY_FIX">
-(function () {
-  if (window.__atbInputPriorityFix) return;
-  window.__atbInputPriorityFix = true;
 
-  function isTarget(t) {
-    return !!(t && t.closest && t.closest('#screen-wallet input, #screen-wallet textarea, #screen-profile input, #screen-profile textarea'));
+<script id="ATB_IME_STICKY_FOCUS">
+(function () {
+  if (window.__atbImeStickyFocus) return;
+  window.__atbImeStickyFocus = true;
+
+  const SEL = '#screen-wallet input, #screen-wallet textarea, #screen-profile input, #screen-profile textarea';
+  let lastInput = null;
+  let focusUntil = 0;
+
+  function prep(el) {
+    if (!el || el.dataset.keepReadonly === '1') return;
+    el.readOnly = false;
+    el.disabled = false;
+    el.removeAttribute('readonly');
+    el.removeAttribute('disabled');
+    el.style.setProperty('pointer-events', 'auto', 'important');
   }
 
-  ['pointerdown', 'touchstart', 'mousedown', 'click', 'keydown', 'keypress', 'beforeinput', 'input'].forEach((ev) => {
-    window.addEventListener(ev, (e) => {
-      if (!isTarget(e.target)) return;
-      const el = e.target.closest('input, textarea');
-      if (!el) return;
-      el.readOnly = false;
-      el.disabled = false;
-      el.removeAttribute('readonly');
-      el.removeAttribute('disabled');
-      if (ev === 'pointerdown' || ev === 'touchstart' || ev === 'mousedown') {
-        e.stopImmediatePropagation();
+  document.addEventListener('focusin', (e) => {
+    const el = e.target && e.target.closest ? e.target.closest(SEL) : null;
+    if (!el) return;
+    prep(el);
+    lastInput = el;
+    focusUntil = Date.now() + 1800;
+  }, true);
+
+  document.addEventListener('focusout', (e) => {
+    const el = e.target && e.target.closest ? e.target.closest(SEL) : null;
+    if (!el || el !== lastInput) return;
+    if (Date.now() > focusUntil) return;
+    const next = e.relatedTarget;
+    if (next && next.closest && next.closest('button, input, textarea, select')) return;
+    setTimeout(() => {
+      if (!document.body.contains(el)) return;
+      if (document.activeElement !== el && Date.now() <= focusUntil) {
+        prep(el);
+        try { el.focus({ preventScroll: true }); } catch (_) { el.focus(); }
       }
-    }, true);
-  });
+    }, 60);
+  }, true);
+
+  document.addEventListener('input', () => {
+    if (lastInput) focusUntil = Date.now() + 2500;
+  }, true);
 })();
 </script>
 
