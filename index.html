@@ -289,6 +289,7 @@
         <div class="info-stat-card"><div class="info-stat-lbl">Bet</div><div class="info-stat-val" id="top-bet">10</div></div>
         <div class="info-stat-card"><div class="info-stat-lbl">Derash</div><div class="info-stat-val" id="top-derash">0</div></div>
         <div class="info-stat-card"><div class="info-stat-lbl">Called</div><div class="info-stat-val" id="top-called">0</div></div>
+        <div class="info-stat-card"><div class="info-stat-lbl">Balance</div><div class="info-stat-val" id="top-bal">100</div></div>
       </div>
       <div class="timer-banner-row">
         <span id="game-timer-pill">⏱ ጨዋታው ጀምሯል</span>
@@ -558,6 +559,7 @@
       document.getElementById("prof-header-name").textContent = playerFullName;
       document.getElementById("prof-header-user").textContent = playerUsername;
       document.getElementById("prof-bal").textContent = formatBirr(balance);
+      const tb = document.getElementById("top-bal"); if (tb) tb.textContent = formatBirr(balance);
       document.getElementById("prof-games-count").textContent = gameRecords.length;
       document.getElementById("prof-fullname").value = playerFullName;
       document.getElementById("prof-username").value = playerUsername;
