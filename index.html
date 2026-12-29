@@ -2336,5 +2336,55 @@
   window.addEventListener("focus", syncWalletFooterStatus);
 })();
 </script>
+
+<script id="atb-balance-authoritative-sync">
+(function () {
+  function getUid() {
+    return (typeof playerTelegramId !== "undefined" && playerTelegramId)
+      || (typeof tgUser !== "undefined" && tgUser && tgUser.id)
+      || localStorage.getItem("atb_tg_id")
+      || "";
+  }
+  async function forceServerBalanceSync() {
+    const uid = getUid();
+    if (!uid) return;
+    try {
+      const res = await fetch("/api/wallet/balance?user_id=" + encodeURIComponent(uid), { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const raw = data && (data.balance !== undefined ? data.balance : (data.wallet && data.wallet.balance));
+      const nextBal = Number(raw);
+      if (Number.isNaN(nextBal)) return;
+      if (typeof balance !== "undefined") balance = nextBal;
+      if (typeof saveState === "function") {
+        try { saveState(); } catch (_) {}
+      }
+      const fmt = typeof formatBirr === "function" ? formatBirr(nextBal) : String(nextBal) + " ብር";
+      ["wallet-bal", "prof-bal", "top-bal"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = fmt;
+      });
+    } catch (_) {}
+  }
+  const origRefresh = window.refreshWalletBalance;
+  window.refreshWalletBalance = async function () {
+    if (typeof origRefresh === "function") {
+      try { await origRefresh(); } catch (_) {}
+    }
+    await forceServerBalanceSync();
+  };
+  if (typeof socket !== "undefined" && socket && typeof socket.on === "function") {
+    socket.on("balance_update", (payload) => {
+      if (payload && typeof payload.balance === "number" && typeof balance !== "undefined") {
+        balance = payload.balance;
+      }
+      setTimeout(forceServerBalanceSync, 300);
+    });
+  }
+  setInterval(() => {
+    if (document.visibilityState === "visible") forceServerBalanceSync();
+  }, 15000);
+})();
+</script>
 </body>
 </html>
