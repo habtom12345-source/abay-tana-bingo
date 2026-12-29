@@ -4473,54 +4473,35 @@ s]*([0-9]+)/);
 
 
 
-<style id="ATB_WS_CLEAN_STYLE">
-  #wallet-status {
+
+<style id="ATB_WS_HARD_KILL_STYLE">
+  #wallet-status,
+  .status-note[id="wallet-status"] {
     display: none !important;
-    background: transparent !important;
-    border: 0 !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
-    min-height: 0 !important;
-  }
-  #wallet-status.has-msg {
-    display: block !important;
-    background: #14532d !important;
-    border: 1px solid #4ade80 !important;
-    color: #ffffff !important;
-    padding: 8px 12px !important;
-    margin-top: 8px !important;
-    border-radius: 8px !important;
-    font-size: 13px !important;
-  }
-  #wallet-status.has-msg.is-err {
-    background: #7f1d1d !important;
-    border-color: #f87171 !important;
+    border: 0 !important;
+    background: transparent !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
   }
 </style>
-<script id="ATB_WS_CLEAN_SYNC">
+<script id="ATB_WS_HARD_KILL">
 (function () {
-  if (window.__atbWsCleanSync) return;
-  window.__atbWsCleanSync = true;
-  function sync() {
+  if (window.__atbWsHardKill) return;
+  window.__atbWsHardKill = true;
+  function kill() {
     const el = document.getElementById('wallet-status');
-    if (!el) return;
-    const t = (el.textContent || '').replace(/ /g, ' ').trim();
-    if (!t) {
-      el.classList.remove('has-msg', 'is-err');
-      el.removeAttribute('style');
-      el.style.setProperty('display', 'none', 'important');
-      return;
-    }
-    el.classList.add('has-msg');
-    const isErr = /⚠️|err|error|fail|ስህተት|ችግር|አልተሳካም|በቂ/i.test(t);
-    el.classList.toggle('is-err', isErr);
-    el.style.setProperty('display', 'block', 'important');
-    el.style.setProperty('color', '#ffffff', 'important');
-    el.style.setProperty('background', isErr ? '#7f1d1d' : '#14532d', 'important');
+    if (el) el.remove();
   }
-  new MutationObserver(sync).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-  setInterval(sync, 500);
-  sync();
+  kill();
+  new MutationObserver(kill).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(kill, 250);
 })();
 </script>
 
