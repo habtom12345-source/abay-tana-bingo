@@ -4491,21 +4491,6 @@ s]*([0-9]+)/);
     pointer-events: none !important;
   }
 </style>
-<script id="ATB_WS_HARD_KILL">
-(function () {
-  if (window.__atbWsHardKill) return;
-  window.__atbWsHardKill = true;
-  function kill() {
-    const el = document.getElementById('wallet-status');
-    if (el) el.remove();
-  }
-  kill();
-  new MutationObserver(kill).observe(document.documentElement, { childList: true, subtree: true });
-  setInterval(kill, 250);
-})();
-</script>
-
-
 <style id="ATB_FOOTER_RED_OFF">
   #screen-wallet .card-box > div:last-child:empty,
   #screen-wallet .card-box > .status-note,
@@ -4551,6 +4536,33 @@ s]*([0-9]+)/);
   clearFooterRed();
   new MutationObserver(clearFooterRed).observe(document.documentElement, { childList: true, subtree: true });
   setInterval(clearFooterRed, 300);
+})();
+</script>
+
+
+<script id="ATB_SAFE_INPUT_UNLOCK">
+(function () {
+  if (window.__atbSafeInputUnlock) return;
+  window.__atbSafeInputUnlock = true;
+  const el = document.getElementById('wallet-status');
+  if (el) el.remove();
+
+  function unlock(target) {
+    const root = target && target.closest ? (target.closest('#screen-wallet, #screen-profile') || document) : document;
+    root.querySelectorAll('input, textarea').forEach((inp) => {
+      if (inp.dataset.keepReadonly === '1') return;
+      inp.removeAttribute('readonly');
+      inp.removeAttribute('disabled');
+      inp.readOnly = false;
+      inp.disabled = false;
+      inp.style.setProperty('pointer-events', 'auto', 'important');
+    });
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    const inp = e.target && e.target.closest && e.target.closest('#screen-wallet input, #screen-wallet textarea, #screen-profile input, #screen-profile textarea');
+    if (inp) unlock(inp);
+  }, true);
 })();
 </script>
 
