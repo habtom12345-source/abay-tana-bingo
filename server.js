@@ -66,6 +66,12 @@ function adjustPlayerBalance(userId, delta) { // ATB_BLOCK_REJECT_ADD
   const prev = Number(atbBalanceDelta.get(uid) || 0);
   const next = Number((prev + Number(delta || 0)).toFixed(2));
   atbBalanceDelta.set(uid, next);
+  if (typeof pool !== 'undefined' && pool && typeof pool.query === 'function') {
+    pool.query(
+      "INSERT INTO atb_balance_deltas (user_id, delta, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (user_id) DO UPDATE SET delta = EXCLUDED.delta, updated_at = NOW()",
+      [String(uid), Number(next || 0)]
+    ).catch(() => {});
+  }
   try {
     if (typeof io !== 'undefined' && io && typeof io.emit === 'function') {
       io.emit('balance_update', { userId: uid, delta: Number(delta || 0), balanceDelta: next });
@@ -578,6 +584,27 @@ async function grantWelcomeBonusIfNeeded(userId) {
   if (!process.env.DATABASE_URL) return;
   const { Pool } = require('pg');
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+// ATB_PERSISTENT_BALANCE_DELTAS
+(async () => {
+  try {
+    if (typeof pool === 'undefined' || !pool || typeof pool.query !== 'function') return;
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS atb_balance_deltas (
+        user_id TEXT PRIMARY KEY,
+        delta NUMERIC NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    const r = await pool.query("SELECT user_id, delta FROM atb_balance_deltas");
+    for (const row of r.rows || []) {
+      if (row && row.user_id) {
+        atbBalanceDelta.set(String(row.user_id), Number(row.delta || 0));
+      }
+    }
+  } catch (e) {
+    console.error("atb_balance_deltas init error:", e && e.message ? e.message : e);
+  }
+})();
 // ATB_PERSISTENT_APPROVED_REFS
 (async () => {
   try {
