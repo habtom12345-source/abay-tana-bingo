@@ -70,7 +70,7 @@ function adjustPlayerBalance(userId, delta) { // ATB_BLOCK_REJECT_ADD
     pool.query(
       "INSERT INTO atb_balance_deltas (user_id, delta, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (user_id) DO UPDATE SET delta = EXCLUDED.delta, updated_at = NOW()",
       [String(uid), Number(next || 0)]
-    ).catch(() => {});
+    ).catch((e) => console.error('[ATB_TX_PERSIST_ERR]', e && e.message ? e.message : e));
   }
   try {
     if (typeof io !== 'undefined' && io && typeof io.emit === 'function') {
