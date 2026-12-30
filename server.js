@@ -1169,6 +1169,7 @@ app.get('/api/wallet/balance', async (req, res) => {
           const approvedWithdraws = Number(w.rows && w.rows[0] ? w.rows[0].total : 0);
           if (approvedWithdraws > 0) {
             delta = -approvedWithdraws;
+        await pool.query("INSERT INTO atb_balance_deltas (user_id, delta, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (user_id) DO UPDATE SET delta = EXCLUDED.delta, updated_at = NOW()", [uid, delta]);
           }
         } catch (_) {}
       }
