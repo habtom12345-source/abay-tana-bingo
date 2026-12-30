@@ -656,6 +656,7 @@ try {
       )
     `);
     const r = await pool.query("SELECT user_id, delta FROM atb_balance_deltas");
+      // ATB_DELTA_HYDRATED
     for (const row of r.rows || []) {
       if (row && row.user_id) {
         atbBalanceDelta.set(String(row.user_id), Number(row.delta || 0));
@@ -890,7 +891,7 @@ app.post('/webhook', express.json(), async (req, res) => {
         pool.query(
           'UPDATE atb_wallet_txs SET status = $1, payload_json = $2 WHERE tx_id = $3',
           [tx.status, JSON.stringify(tx), String(tx.id)]
-        ).catch((e) => console.error('[ATB_TX_STATUS_ERR]', e && e.message ? e.message : e));
+        ).then(() => { try { if (typeof io !== 'undefined' && io && typeof io.emit === 'function') io.emit('tx_status', { txId: String(tx.id), userId: String(tx.userId || ''), status: tx.status, type: tx.type, amount: Number(tx.amount || 0) }); } catch (_) {} }).catch((e) => console.error('[ATB_TX_STATUS_ERR]', e && e.message ? e.message : e));
       }
         const kindAm = tx.type === 'withdraw' ? 'ወጪ (Withdraw)' : 'ገቢ (Deposit)';
         if (tx.status === 'approved') {
