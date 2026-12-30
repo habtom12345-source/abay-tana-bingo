@@ -1100,18 +1100,55 @@ app.get('/api/wallet/balance', (req, res) => {
 });
 
 
-app.get('/api/wallet/history', (req, res) => {
+app.get('/api/wallet/history', async (req, res) => {
   const uid = String(req.query.user_id || '').trim();
-  const list = [];
+  const byId = new Map();
+
   if (typeof atbTxStore !== 'undefined' && atbTxStore && typeof atbTxStore.values === 'function') {
     for (const tx of atbTxStore.values()) {
-      if (!uid || String(tx.userId || '') === uid) list.push(tx);
+      if (!tx || !tx.id) continue;
+      if (!uid || String(tx.userId || tx.user_id || '') === uid) {
+        byId.set(String(tx.id), tx);
+      }
     }
   }
-  list.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+  if (typeof pool !== 'undefined' && pool && typeof pool.query === 'function') {
+    try {
+      const q = uid
+        ? await pool.query(
+            'SELECT tx_id, user_id, tx_type, amount, ref_key, status, created_at, payload_json FROM atb_wallet_txs WHERE user_id = $1 ORDER BY created_at DESC LIMIT 40',
+            [uid]
+          )
+        : await pool.query(
+            'SELECT tx_id, user_id, tx_type, amount, ref_key, status, created_at, payload_json FROM atb_wallet_txs ORDER BY created_at DESC LIMIT 40'
+          );
+      for (const row of (q.rows || [])) {
+        const id = String(row.tx_id || '');
+        if (!id) continue;
+        const payload = row.payload_json && typeof row.payload_json === 'object' ? row.payload_json : {};
+        const tx = Object.assign(
+          {
+            id,
+            type: row.tx_type || 'deposit',
+            amount: Number(row.amount || 0),
+            userId: String(row.user_id || ''),
+            ref: String(row.ref_key || ''),
+            status: String(row.status || 'pending'),
+            createdAt: Number(row.created_at || Date.now())
+          },
+          payload
+        );
+        if (!byId.has(id)) {
+          byId.set(id, tx);
+        }
+      }
+    } catch (_) {}
+  }
+
+  const list = Array.from(byId.values()).sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
   return res.json({ ok: true, items: list.slice(0, 40) });
 });
-
 
 // ATB_PLAYER_FULL_HISTORY
 const atbGameHistoryStore = new Map();
