@@ -912,7 +912,7 @@
 
     try {
       if (typeof io === "function") {
-        socket = io();
+        socket = io({ auth: { initData: (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || "" } });
         socket.on("connect", () => { serverDrivenRoom = true; socket.emit("register_player", { username: playerUsername, balance }); });
         socket.on("room_state", (state) => {
           if (!state || state.stake !== stake) return;
@@ -2120,44 +2120,7 @@ socket.on("tx_status", (d) => {
 </script>
 
 
-<script id="atb-approved-delta-sync">
-(function() {
-  const APPLIED_KEY = 'atb_applied_delta_v1';
-  function getApplied() {
-    try { return Number(localStorage.getItem(APPLIED_KEY) || 0); } catch (_) { return 0; }
-  }
-  function setApplied(v) {
-    try { localStorage.setItem(APPLIED_KEY, String(v)); } catch (_) {}
-  }
-  function getUid() {
-    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-    const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
-    return u && u.id ? String(u.id) : '';
-  }
-  function syncDelta() {
-    const uid = getUid();
-    if (!uid) return;
-    fetch('/api/wallet/balance?user_id=' + encodeURIComponent(uid))
-      .then(r => r.json())
-      .then(d => {
-        if (!d || !d.ok) return;
-        const targetDelta = Number(d.delta || 0);
-        const applied = getApplied();
-        const diff = Number((targetDelta - applied).toFixed(2));
-        if (diff !== 0 && typeof balance === 'number') {
-          balance = Number((balance + diff).toFixed(2));
-          setApplied(targetDelta);
-          if (typeof syncIdentity === 'function') syncIdentity();
-          if (typeof saveState === 'function') saveState();
-        }
-      })
-      .catch(() => {});
-  }
-  setInterval(syncDelta, 6000);
-  document.addEventListener('visibilitychange', function() { if (!document.hidden) syncDelta(); });
-  setTimeout(syncDelta, 1500);
-})();
-</script>
+
 
 
 <script id="atb-wallet-history-sync">
@@ -2349,53 +2312,23 @@ socket.on("tx_status", (d) => {
 })();
 </script>
 
-<script id="atb-balance-authoritative-sync">
+<script id="atb-server-balance">
 (function () {
-  function getUid() {
-    return (typeof playerTelegramId !== "undefined" && playerTelegramId)
-      || (typeof tgUser !== "undefined" && tgUser && tgUser.id)
-      || localStorage.getItem("atb_tg_id")
-      || "";
-  }
   async function forceServerBalanceSync() {
-    const uid = getUid();
-    if (!uid) return;
+    const initData = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || "";
+    if (!initData) return;
     try {
-      const res = await fetch("/api/wallet/balance?user_id=" + encodeURIComponent(uid), { cache: "no-store" });
-      if (!res.ok) return;
+      const res = await fetch("/api/wallet/balance", { cache: "no-store", headers: { "x-telegram-init-data": initData } });
       const data = await res.json();
-      const raw = data && (data.balance !== undefined ? data.balance : (data.wallet && data.wallet.balance));
-      const nextBal = Number(raw);
-      if (Number.isNaN(nextBal)) return;
-      if (typeof balance !== "undefined") balance = nextBal;
-      if (typeof saveState === "function") {
-        try { saveState(); } catch (_) {}
-      }
-      const fmt = typeof formatBirr === "function" ? formatBirr(nextBal) : String(nextBal) + " ብር";
-      ["wallet-bal", "prof-bal", "top-bal"].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = fmt;
-      });
+      if (!data.ok || typeof data.balance !== "number") return;
+      balance = data.balance;
+      syncIdentity(); saveState();
     } catch (_) {}
   }
-  const origRefresh = window.refreshWalletBalance;
-  window.refreshWalletBalance = async function () {
-    if (typeof origRefresh === "function") {
-      try { await origRefresh(); } catch (_) {}
-    }
-    await forceServerBalanceSync();
-  };
-  if (typeof socket !== "undefined" && socket && typeof socket.on === "function") {
-    socket.on("balance_update", (payload) => {
-      if (payload && typeof payload.balance === "number" && typeof balance !== "undefined") {
-        balance = payload.balance;
-      }
-      setTimeout(forceServerBalanceSync, 300);
-    });
-  }
-  setInterval(() => {
-    if (document.visibilityState === "visible") forceServerBalanceSync();
-  }, 15000);
+  window.forceServerBalanceSync = forceServerBalanceSync;
+  window.refreshWalletBalance = forceServerBalanceSync;
+  setInterval(() => { if (document.visibilityState === "visible") forceServerBalanceSync(); }, 5000);
+  forceServerBalanceSync();
 })();
 </script>
 

@@ -161,6 +161,28 @@ const PICK_SECONDS = 60;
 const NEXT_PICK_SECONDS = 5;
 const DERASH_RATE = 0.75;
 
+const createWallet = require('./wallet');
+const { verifyInitData } = require('./telegramAuth');
+const wallet = createWallet(pool);
+const refund = () => wallet.refundAbandoned().catch((e) => console.error('[REFUND]', e.message));
+refund();
+setInterval(refund, 5 * 60 * 1000);
+async function pushBalance(socketId, uid) {
+  try { io.to(socketId).emit('balance_update', { balance: (await wallet.get(uid)).balance }); }
+  catch (e) { console.error('[WALLET_PUSH]', e.message); }
+}
+io.use((socket, next) => {
+  const check = verifyInitData(socket.handshake.auth && socket.handshake.auth.initData, process.env.BOT_TOKEN);
+  socket.data.uid = check.ok && check.user ? String(check.user.id) : null;
+  next();
+});
+// Telegram must send the secret set with setWebhook(secret_token=...)
+app.use('/webhook', (req, res, next) => {
+  const secret = process.env.WEBHOOK_SECRET;
+  if (secret && req.headers['x-telegram-bot-api-secret-token'] !== secret) return res.sendStatus(401);
+  next();
+});
+
 app.use(express.static(__dirname));
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 
@@ -350,26 +372,32 @@ function startPicking(room) {
   }, 1000);
 }
 
-function startRound(room) {
+async function startRound(room) {
   if (room.picks.size === 0) {
     startPicking(room);
     return;
   }
 
+  room.status = "charging";
+  const roundKey = room.stake + ':' + Date.now();
+  const paid = [];
+  for (const [sockId, entry] of Array.from(room.picks.entries())) {
+    let ok = false;
+    try { ok = await wallet.charge(entry.uid, entry.cards.length * room.stake, roundKey, `stake:${roundKey}:${sockId}`); }
+    catch (e) { console.error('[CHARGE]', e.message); }
+    if (ok) { paid.push([sockId, entry]); pushBalance(sockId, entry.uid); }
+    else io.to(sockId).emit("cards_confirmed", { stake: room.stake, cardNumbers: [] });
+  }
+  room.picks.clear();
+  for (const [k, v] of paid) room.picks.set(k, v);
+  if (!paid.length) { startPicking(room); return; }
+
   const totalCardsCount = getTotalCardsCount(room);
+  room.roundKey = roundKey;
   room.status = "playing";
   room.roundId = "R-" + Date.now().toString(36).toUpperCase().slice(-5);
   room.pool = Array.from({ length: 75 }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
   room.drawn = [];
-
-  for (const [sockId, entry] of room.picks.entries()) {
-    const cost = entry.cards.length * room.stake;
-    const p = players.get(sockId);
-    if (p) {
-      p.balance = Math.max(0, Number((p.balance - cost).toFixed(2)));
-      io.to(sockId).emit("balance_update", { balance: p.balance });
-    }
-  }
 
   io.emit("game_started", {
     stake: room.stake,
@@ -403,6 +431,7 @@ function drawBall(room) {
       if (pattern) {
         winners.push({
           socketId: sockId,
+          uid: entry.uid,
           username: entry.username,
           cardNum,
           pattern
@@ -439,13 +468,9 @@ const winnersPayload = winners.map((w) => ({
       prize: sharePerWinner
     }));
 
-    for (const w of winners) {
-      const p = players.get(w.socketId);
-      if (p) {
-        p.balance = Number((p.balance + sharePerWinner).toFixed(2));
-        io.to(w.socketId).emit("balance_update", { balance: p.balance });
-      }
-    }
+    wallet.settle(room.roundKey, winners.map((w) => ({ uid: w.uid, amount: sharePerWinner, cardNum: w.cardNum })))
+      .then(() => winners.forEach((w) => pushBalance(w.socketId, w.uid)))
+      .catch((e) => console.error('[SETTLE]', e.message));
 
     io.emit("round_winner", {
       stake: room.stake,
@@ -462,6 +487,7 @@ const winnersPayload = winners.map((w) => ({
 
 function finishRoundNoWinner(room) {
   clearInterval(room.drawTimer);
+  wallet.settle(room.roundKey, []).catch((e) => console.error('[SETTLE]', e.message));
   room.status = "finished";
   io.emit("round_winner", {
     stake: room.stake,
@@ -475,20 +501,20 @@ function finishRoundNoWinner(room) {
 }
 
 io.on("connection", (socket) => {
-  players.set(socket.id, { username: "@player", balance: 100 });
+  players.set(socket.id, { username: "@player" });
+  if (socket.data.uid) pushBalance(socket.id, socket.data.uid);
 
-  socket.on("register_player", ({ username, balance } = {}) => {
+  socket.on("register_player", ({ username } = {}) => {
     const p = players.get(socket.id);
     if (!p) return;
     if (typeof username === "string" && username.trim()) p.username = username.trim();
-    if (typeof balance === "number" && !Number.isNaN(balance)) p.balance = balance;
   });
 
-  socket.on("select_cards", ({ stake, cardNumbers } = {}) => {
+  socket.on("select_cards", async ({ stake, cardNumbers } = {}) => {
     const room = rooms.get(Number(stake));
     if (!room || room.status !== "picking") return;
 
-    const p = players.get(socket.id) || { username: "@player", balance: 100 };
+    const p = players.get(socket.id) || { username: "@player" };
     const cleanCards = Array.from(
       new Set(
         (Array.isArray(cardNumbers) ? cardNumbers : [])
@@ -497,13 +523,22 @@ io.on("connection", (socket) => {
       )
     ).slice(0, 2);
 
+    const uid = socket.data.uid;
+    const seq = (socket.data.seq = (socket.data.seq || 0) + 1);
+    let available = 0;
+    if (uid && cleanCards.length) {
+      try { available = (await wallet.get(uid)).available; } catch (e) { console.error('[WALLET]', e.message); }
+    }
+    if (seq !== socket.data.seq || room.status !== "picking" || !socket.connected) return;
+    if (cleanCards.length * room.stake > available) cleanCards.length = Math.floor(Math.max(0, available) / room.stake);
+
     const takenByOthers = new Set();
     for (const [sid, entry] of room.picks.entries()) {
       if (sid !== socket.id) entry.cards.forEach((c) => takenByOthers.add(c));
     }
 
     const allowed = cleanCards.filter((c) => !takenByOthers.has(c));
-    if (allowed.length) room.picks.set(socket.id, { username: p.username, cards: allowed });
+    if (allowed.length) room.picks.set(socket.id, { uid, username: p.username, cards: allowed });
     else room.picks.delete(socket.id);
 
     socket.emit("cards_confirmed", { stake: room.stake, cardNumbers: allowed });
@@ -747,7 +782,7 @@ async function sendTelegramMessage(chatId, text, replyMarkup) {
 
 
 // ATB_WEBHOOK_CMD_REPLY
-const ATB_BOT_TOKEN = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '9141943262:AAFaEAIcYKmOBaXOMMqoXiKXrmvjsKTVdD4';
+const ATB_BOT_TOKEN = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
 const ATB_APP_URL = process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL || 'https://abay-tana-bingo.onrender.com';
 
 async function atbSendTg(chatId, text, replyMarkup) {
@@ -1134,16 +1169,16 @@ app.post('/api/wallet/contact-prompt', express.json(), async (req, res) => {
   }
 });
 
-app.post('/api/wallet/request', express.json(), async (req, res) => {
+app.post('/api/wallet/request', express.json(), requireTelegramAuth, async (req, res) => {
   const body = req.body || {};
   const type = body.type === 'withdraw' ? 'withdraw' : 'deposit';
   const amount = Number(body.amount || 0);
-  const userId = String(body.user_id || '').trim();
+  const userId = String(req.tgUser.id);
   const username = String(body.username || '').trim();
   const phone = String(body.phone || '').trim();
   const ref = String(body.ref || '').trim();
 
-  if (!userId) return res.status(400).json({ ok: false, error: 'missing user_id' });
+  if (!Number.isFinite(amount)) return res.status(400).json({ ok: false, error: 'bad amount' });
   if (type === 'deposit' && amount < 20) return res.status(400).json({ ok: false, error: 'min deposit 20 ETB' });
   if (type === 'withdraw' && amount < 200) return res.status(400).json({ ok: false, error: 'min withdraw 200 ETB' });
 
@@ -1156,7 +1191,18 @@ app.post('/api/wallet/request', express.json(), async (req, res) => {
   const id = 'TX' + Date.now().toString(36).toUpperCase();
   console.log('[ATB_TX_API] id=', id, 'type=', type, 'amt=', amount, 'uid=', userId, 'staff=', getStaffChatIds());
   const tx = { id, type, amount, userId, username, phone, ref, status: 'pending', createdAt: Date.now() };
-  atbTxStore.set(id, tx); (typeof persistWalletTx === 'function' ? persistWalletTx : (globalThis.persistWalletTx || (() => {})))(tx);
+  if (type === 'withdraw') {
+    try {
+      if (!(await wallet.requestWithdraw(tx))) return res.status(400).json({ ok: false, error: 'insufficient balance' });
+    } catch (e) {
+      console.error('[WITHDRAW]', e.message);
+      return res.status(503).json({ ok: false, error: 'db error' });
+    }
+    atbTxStore.set(id, tx);
+  } else {
+    atbTxStore.set(id, tx);
+    persistWalletTx(tx);
+  }
   // ATB_TX_DIAG_LOG
   console.log('[ATB_TX] created', tx.id, 'type=', tx.type, 'amt=', tx.amount, 'uid=', tx.userId, 'staffCount=', getStaffChatIds().length);
   Promise.resolve(notifyStaffTx(tx)).then(r => console.log('[ATB_TX_TG] sent', tx.id, JSON.stringify(r))).catch(e => console.error('[ATB_TX_TG] err', tx.id, e && e.message || e));
@@ -1170,18 +1216,25 @@ app.get('/api/wallet/tx', (req, res) => {
 });
 
 
-app.get('/api/wallet/balance', async (req, res) => {
-  const uid = String(req.query.user_id || '').trim();
-  if (!pool) return res.status(503).json({ ok: false, error: 'no database' });
+app.get('/api/wallet/balance', requireTelegramAuth, async (req, res) => {
   try {
-    const r = await pool.query("SELECT COALESCE(SUM(CASE WHEN tx_type = 'withdraw' THEN -amount ELSE amount END), 0) AS delta FROM atb_wallet_txs WHERE user_id = $1 AND status = 'approved'", [uid]);
-    res.json({ ok: true, user_id: uid, delta: Number(r.rows[0].delta) });
+    const uid = String(req.tgUser.id);
+    res.json({ ok: true, user_id: uid, ...(await wallet.get(uid)) });
   } catch (e) {
     console.error('[ATB_BAL]', e.message);
     res.status(503).json({ ok: false, error: 'db error' });
   }
 });
 
+app.post('/api/admin/adjust', express.json(), async (req, res) => {
+  const key = process.env.ADMIN_KEY;
+  if (!key || req.headers['x-admin-key'] !== key) return res.status(401).json({ ok: false });
+  const uid = String(req.body.user_id || '').trim();
+  const amount = Number(req.body.amount);
+  if (!/^\d+$/.test(uid) || !Number.isFinite(amount) || !amount) return res.status(400).json({ ok: false, error: 'bad input' });
+  try { res.json({ ok: true, ...(await wallet.adjust(uid, amount, String(req.body.note || ''))) }); }
+  catch (e) { res.status(503).json({ ok: false, error: e.message }); }
+});
 
 app.get('/api/wallet/history', async (req, res) => {
   const uid = String(req.query.user_id || '').trim();
