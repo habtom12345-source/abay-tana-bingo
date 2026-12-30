@@ -1158,6 +1158,17 @@ app.get('/api/wallet/balance', async (req, res) => {
       const r = await pool.query('SELECT delta FROM atb_balance_deltas WHERE user_id = $1 LIMIT 1', [uid]);
       if (r.rows && r.rows[0] && r.rows[0].delta !== undefined) {
         delta = Number(r.rows[0].delta || 0);
+        // ATB_RECONCILE_WITHDRAW
+        try {
+          const w = await pool.query(
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM atb_wallet_txs WHERE user_id = $1 AND tx_type = 'withdraw' AND status = 'approved'",
+            [uid]
+          );
+          const approvedWithdraws = Number(w.rows && w.rows[0] ? w.rows[0].total : 0);
+          if (approvedWithdraws > 0 && delta === 0) {
+            delta = -approvedWithdraws;
+          }
+        } catch (_) {}
         atbBalanceDelta.set(uid, delta);
       }
     } catch (e) {
