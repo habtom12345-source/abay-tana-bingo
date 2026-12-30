@@ -614,9 +614,9 @@ async function grantWelcomeBonusIfNeeded(userId) {
 })();
 
 // ATB_PERSISTENT_WALLET_TXS
-function (typeof persistWalletTx === 'function' ? persistWalletTx : (globalThis.persistWalletTx || (() => {})))(tx) {
+function persistWalletTx(tx) {
   globalThis.persistWalletTx = persistWalletTx;
-  try {
+try {
     if (!tx || !tx.id) return;
     if (typeof pool === 'undefined' || !pool || typeof pool.query !== 'function') return;
     pool.query(
