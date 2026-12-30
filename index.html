@@ -977,6 +977,18 @@
           showWinnersModal(payload);
         });
         socket.on("balance_update", ({ balance: b }) => { if (typeof b === "number") { balance = b; syncIdentity(); saveState(); } });
+socket.on("tx_status", (d) => {
+  if (!d) return;
+  const st = String(d.status || "");
+  const label = st === "approved" ? "✅ ጸድቋል" : st === "rejected" ? "❌ ውድቅ ተደርጓል" : "⏳ በሂደት ላይ";
+  const wEl = document.getElementById("wallet-status");
+  if (wEl && d.txId) {
+    wEl.textContent = label + " • #" + d.txId + (d.amount ? " (" + formatBirr(Number(d.amount)) + " ብር)" : "");
+  }
+  if (typeof syncWalletFooterStatus === "function") {
+    try { syncWalletFooterStatus(); } catch (_) {}
+  }
+});
       }
     } catch (e) {}
 
