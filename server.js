@@ -1150,9 +1150,20 @@ app.get('/api/wallet/tx', (req, res) => {
 });
 
 
-app.get('/api/wallet/balance', (req, res) => {
+app.get('/api/wallet/balance', async (req, res) => {
   const uid = String(req.query.user_id || '').trim();
-  const delta = Number(atbBalanceDelta.get(uid) || 0);
+  let delta = Number(atbBalanceDelta.get(uid) || 0);
+  if (uid && typeof pool !== 'undefined' && pool && typeof pool.query === 'function') {
+    try {
+      const r = await pool.query('SELECT delta FROM atb_balance_deltas WHERE user_id = $1 LIMIT 1', [uid]);
+      if (r.rows && r.rows[0] && r.rows[0].delta !== undefined) {
+        delta = Number(r.rows[0].delta || 0);
+        atbBalanceDelta.set(uid, delta);
+      }
+    } catch (e) {
+      console.error('[ATB_BAL_LOOKUP_ERR]', e && e.message ? e.message : e);
+    }
+  }
   return res.json({ ok: true, user_id: uid, delta });
 });
 
