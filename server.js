@@ -1163,7 +1163,7 @@ app.get('/api/wallet/balance', async (req, res) => {
       if (delta === 0) {
         try {
           const w = await pool.query(
-            "SELECT COALESCE(SUM(amount), 0) AS total FROM atb_wallet_txs WHERE user_id = $1 AND tx_type = 'withdraw' AND status = 'approved'",
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM atb_wallet_txs WHERE TRIM(user_id) = TRIM($1) AND LOWER(TRIM(COALESCE(tx_type, payload_json->>'type', ''))) = 'withdraw' AND LOWER(TRIM(status)) = 'approved'",
             [uid]
           );
           const approvedWithdraws = Number(w.rows && w.rows[0] ? w.rows[0].total : 0);
