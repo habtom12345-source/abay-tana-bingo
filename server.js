@@ -798,7 +798,31 @@ app.post('/webhook', express.json(), async (req, res) => {
       const [action, txId] = String(cq.data).split(':');
 
       if ((action === 'tx_approve' || action === 'tx_reject') && txId) {
-        const tx = atbTxStore.get(txId);
+        let tx = atbTxStore.get(txId);
+      if (!tx && typeof pool !== 'undefined' && pool && typeof pool.query === 'function') {
+        try {
+          const r = await pool.query(
+            'SELECT tx_id, user_id, tx_type, amount, ref_key, status, created_at, payload_json FROM atb_wallet_txs WHERE tx_id = $1 LIMIT 1',
+            [txId]
+          );
+          const row = r.rows && r.rows[0];
+          if (row) {
+            const payload = row.payload_json && typeof row.payload_json === 'object' ? row.payload_json : {};
+            tx = Object.assign({
+              id: String(row.tx_id),
+              type: row.tx_type || 'deposit',
+              amount: Number(row.amount || 0),
+              userId: String(row.user_id || ''),
+              ref: String(row.ref_key || ''),
+              status: String(row.status || 'pending'),
+              createdAt: Number(row.created_at || Date.now())
+            }, payload);
+            atbTxStore.set(String(tx.id), tx);
+          }
+        } catch (e) {
+          console.error('[ATB_TX_LOOKUP_ERR]', e && e.message ? e.message : e);
+        }
+      }
         if (!isAuthorized) {
           await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: '⛔ ፈቃድ የለዎትም', show_alert: true });
           return res.sendStatus(200);
