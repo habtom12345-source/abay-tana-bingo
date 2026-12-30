@@ -50,6 +50,26 @@ function atbRestoreRoomOnEmit(room) {
 
 // ATB_SAFE_STAFF_HELPERS
 const atbTxStore = new Map();
+// ATB_TOP_POOL
+const dbUrl = process.env.DATABASE_URL || '';
+const { Pool: AtbPool } = require('pg');
+const pool = dbUrl ? new AtbPool({ connectionString: dbUrl, ssl: dbUrl.includes('render.com') || dbUrl.includes('sslmode=require') ? { rejectUnauthorized: false } : false }) : null;
+if (!pool) console.error('[ATB_DB] DATABASE_URL missing');
+(async () => {
+  if (!pool) return;
+  await pool.query("CREATE TABLE IF NOT EXISTS atb_wallet_txs (tx_id TEXT PRIMARY KEY, user_id TEXT, tx_type TEXT, amount NUMERIC DEFAULT 0, ref_key TEXT, status TEXT DEFAULT 'pending', created_at BIGINT DEFAULT 0, updated_at TIMESTAMPTZ DEFAULT NOW(), payload_json JSONB)");
+  await pool.query("CREATE TABLE IF NOT EXISTS atb_approved_refs (ref_key TEXT PRIMARY KEY, tx_id TEXT, user_id TEXT, amount NUMERIC, approved_at TIMESTAMPTZ DEFAULT NOW())");
+  const r = await pool.query("SELECT payload_json FROM atb_wallet_txs ORDER BY created_at DESC LIMIT 2000");
+  for (const row of r.rows) { const t = row.payload_json; if (t && t.id) atbTxStore.set(String(t.id), t); }
+  console.log('[ATB_DB] ready, txs=', r.rows.length);
+})().catch((e) => console.error('[ATB_DB]', e.message));
+function persistWalletTx(tx) {
+  if (!pool || !tx || !tx.id) return;
+  pool.query(
+    "INSERT INTO atb_wallet_txs (tx_id, user_id, tx_type, amount, ref_key, status, created_at, payload_json) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb) ON CONFLICT (tx_id) DO UPDATE SET status = EXCLUDED.status, updated_at = NOW(), payload_json = EXCLUDED.payload_json",
+    [String(tx.id), String(tx.userId || ''), tx.type || 'deposit', Number(tx.amount || 0), String(tx.ref || ''), tx.status || 'pending', tx.createdAt || Date.now(), JSON.stringify(tx)]
+  ).catch((e) => console.error('[ATB_TX_SAVE]', e.message));
+}
 
 // ATB_REF_AND_BAL_SYNC
 const atbApprovedRefs = new Set();
@@ -1152,33 +1172,14 @@ app.get('/api/wallet/tx', (req, res) => {
 
 app.get('/api/wallet/balance', async (req, res) => {
   const uid = String(req.query.user_id || '').trim();
-  let delta = Number(atbBalanceDelta.get(uid) || 0);
-  if (uid && typeof pool !== 'undefined' && pool && typeof pool.query === 'function') {
-    try {
-      const r = await pool.query('SELECT delta FROM atb_balance_deltas WHERE user_id = $1 LIMIT 1', [uid]);
-      if (r.rows && r.rows[0] && r.rows[0].delta !== undefined) {
-        delta = Number(r.rows[0].delta || 0);
-      }
-      // ATB_RECONCILE_WITHDRAW_ALWAYS_IF_ZERO
-      if (delta === 0) {
-        try {
-          const w = await pool.query(
-            "SELECT COALESCE(SUM(amount), 0) AS total FROM atb_wallet_txs WHERE TRIM(user_id) = TRIM($1) AND LOWER(TRIM(COALESCE(tx_type, payload_json->>'type', ''))) = 'withdraw' AND LOWER(TRIM(status)) = 'approved'",
-            [uid]
-          );
-          const approvedWithdraws = Number(w.rows && w.rows[0] ? w.rows[0].total : 0);
-          if (approvedWithdraws > 0) {
-            delta = -approvedWithdraws;
-        await pool.query("INSERT INTO atb_balance_deltas (user_id, delta, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (user_id) DO UPDATE SET delta = EXCLUDED.delta, updated_at = NOW()", [uid, delta]);
-          }
-        } catch (_) {}
-      }
-      atbBalanceDelta.set(uid, delta);
-    } catch (e) {
-      console.error('[ATB_BAL_LOOKUP_ERR]', e && e.message ? e.message : e);
-    }
+  if (!pool) return res.status(503).json({ ok: false, error: 'no database' });
+  try {
+    const r = await pool.query("SELECT COALESCE(SUM(CASE WHEN tx_type = 'withdraw' THEN -amount ELSE amount END), 0) AS delta FROM atb_wallet_txs WHERE user_id = $1 AND status = 'approved'", [uid]);
+    res.json({ ok: true, user_id: uid, delta: Number(r.rows[0].delta) });
+  } catch (e) {
+    console.error('[ATB_BAL]', e.message);
+    res.status(503).json({ ok: false, error: 'db error' });
   }
-  return res.json({ ok: true, user_id: uid, delta });
 });
 
 
