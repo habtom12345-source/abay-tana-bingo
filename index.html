@@ -1404,6 +1404,12 @@ socket.on("tx_status", (d) => {
               const phone = resp && resp.responseUnsafe && resp.responseUnsafe.contact && resp.responseUnsafe.contact.phone_number;
               if (ok && phone) {
                 applyPhoneToInputs(phone);
+                const c = resp.responseUnsafe.contact;
+                const tu = (tg.initDataUnsafe && tg.initDataUnsafe.user) || u || {};
+                playerPhone = phone;
+                playerFullName = [c.first_name || tu.first_name, c.last_name || tu.last_name].filter(Boolean).join(' ') || playerFullName;
+                if (tu.username) playerUsername = '@' + tu.username;
+                syncIdentity(); saveState();
                 if (u && u.id) {
                   fetch('/api/user/phone', {
                     method: 'POST',

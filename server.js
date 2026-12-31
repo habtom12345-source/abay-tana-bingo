@@ -174,6 +174,12 @@ async function pushBalance(socketId, uid) {
 io.use((socket, next) => {
   const check = verifyInitData(socket.handshake.auth && socket.handshake.auth.initData, process.env.BOT_TOKEN);
   socket.data.uid = check.ok && check.user ? String(check.user.id) : null;
+  // public winner label: verified Telegram name (never the phone number) + player id
+  if (socket.data.uid) {
+    const u = check.user;
+    const name = [u.first_name, u.last_name].filter(Boolean).join(' ') || (u.username ? '@' + u.username : 'ተጫዋች');
+    socket.data.label = name.replace(/[<>&"'`]/g, '').slice(0, 30) + ' • ID ' + socket.data.uid;
+  }
   next();
 });
 // Telegram must send the secret set with setWebhook(secret_token=...)
@@ -548,7 +554,7 @@ io.on("connection", (socket) => {
     }
 
     const allowed = cleanCards.filter((c) => !takenByOthers.has(c));
-    if (allowed.length) room.picks.set(socket.id, { uid, username: p.username, cards: allowed });
+    if (allowed.length) room.picks.set(socket.id, { uid, username: socket.data.label, cards: allowed });
     else room.picks.delete(socket.id);
 
     socket.emit("cards_confirmed", { stake: room.stake, cardNumbers: allowed });
