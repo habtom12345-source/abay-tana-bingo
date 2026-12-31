@@ -351,6 +351,10 @@ function atbGetLockedPlayerCount(room, fallbackCount) {
   return current;
 }
 
+function sendStatus(target, room) {
+  target.emit("room_status", { stake: room.stake, status: room.status });
+}
+
 function startPicking(room) {
   clearTimeout(room.drawTimer);
   clearTimeout(room.nextTimer);
@@ -360,6 +364,7 @@ function startPicking(room) {
   room.timeLeft = PICK_SECONDS;
   room.drawn = [];
   room.picks.clear();
+  sendStatus(io, room);
   emitRoomState(room);
 
   room.pickTimer = setInterval(() => {
@@ -379,6 +384,7 @@ async function startRound(room) {
   }
 
   room.status = "charging";
+  sendStatus(io, room);
   const roundKey = room.stake + ':' + Date.now();
   const paid = [];
   for (const [sockId, entry] of Array.from(room.picks.entries())) {
@@ -395,6 +401,7 @@ async function startRound(room) {
   const totalCardsCount = getTotalCardsCount(room);
   room.roundKey = roundKey;
   room.status = "playing";
+  sendStatus(io, room);
   room.roundId = "R-" + Date.now().toString(36).toUpperCase().slice(-5);
   room.pool = Array.from({ length: 75 }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
   room.drawn = [];
@@ -443,6 +450,7 @@ function drawBall(room) {
   if (winners.length > 0) {
     clearInterval(room.drawTimer);
     room.status = "finished";
+    sendStatus(io, room);
 
     const totalCardsCount = getTotalCardsCount(room);
     const totalPrize = Number((totalCardsCount * room.stake * DERASH_RATE).toFixed(2));
@@ -489,6 +497,7 @@ function finishRoundNoWinner(room) {
   clearInterval(room.drawTimer);
   wallet.settle(room.roundKey, []).catch((e) => console.error('[SETTLE]', e.message));
   room.status = "finished";
+  sendStatus(io, room);
   io.emit("round_winner", {
     stake: room.stake,
     roundId: room.roundId,
@@ -502,6 +511,7 @@ function finishRoundNoWinner(room) {
 
 io.on("connection", (socket) => {
   players.set(socket.id, { username: "@player" });
+  for (const room of rooms.values()) sendStatus(socket, room);
   if (socket.data.uid) pushBalance(socket.id, socket.data.uid);
 
   socket.on("register_player", ({ username } = {}) => {

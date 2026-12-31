@@ -301,6 +301,7 @@
         <button class="stake-btn s5" onclick="selectStake(5)">▶ ይጫወቱ 5 ብር</button>
         <button class="stake-btn s10" onclick="selectStake(10)">▶ ይጫወቱ 10 ብር</button>
         <button class="stake-btn s20" onclick="selectStake(20)">▶ ይጫወቱ 20 ብር</button>
+        <div id="stake-lock-note" style="text-align:center;color:#ffe066;font-weight:900;margin-top:10px;"></div>
       </div>
     </div>
 
@@ -841,6 +842,7 @@
 
     function toggleCardSelection(cardNum, btnEl) {
       const noteEl = document.getElementById("card-pick-note");
+      if (roomStatus[stake] && roomStatus[stake] !== "picking") { noteEl.textContent = "ቀጣዩ ዙር እስኪጀምር ትንሽ ይጠብቁ።"; return; }
       const idx = selectedCards.indexOf(cardNum);
       if (idx >= 0) { selectedCards.splice(idx, 1); btnEl.classList.remove("selected"); noteEl.textContent = `ካርድ #${cardNum} ተሰርዟል።`; }
       else {
@@ -865,7 +867,24 @@
     }
     function refreshCardPicker() { syncIdentity(); renderCardPickerGrid(); renderDualCardPreview(); }
 
+    const roomStatus = {};
+    let watching = false; // in this round, as player or spectator
+    function isRoundRunning(s) { return roomStatus[s] === "charging" || roomStatus[s] === "playing"; }
+    function showRoundLocked(s) {
+      stopPickCountdown(); stopWinnerRedirect(); hideAllScreens();
+      document.getElementById("stake-lock-note").textContent = `⏳ የ${s} ብር መደብ የዚህ ዙር ጨዋታ ጀምሯል። እስኪያልቅ ይጠብቁ።`;
+      document.getElementById("screen-stake").classList.remove("hidden");
+    }
+
     function selectStake(val) {
+      if (isRoundRunning(val)) {
+        // a player in this round goes back to the board; everyone else waits
+        if (val === stake && selectedCards.length) { hideAllScreens(); document.getElementById("screen-game").classList.remove("hidden"); renderGameBoard(); }
+        else showRoundLocked(val);
+        return;
+      }
+      document.getElementById("stake-lock-note").textContent = "";
+      watching = false;
       stopWinnerRedirect(); stake = val; selectedCards = []; takenCards = new Set();
       externalRoomPlayersCount = null; totalCardsCount = 0;
       document.getElementById("lbl-stake").textContent = val; syncIdentity();
@@ -937,6 +956,10 @@
       if (typeof io === "function") {
         socket = io({ auth: { initData: (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || "" } });
         socket.on("connect", () => { serverDrivenRoom = true; socket.emit("register_player", { username: playerUsername, balance }); });
+        socket.on("room_status", ({ stake: s, status }) => {
+          roomStatus[s] = status;
+          if (!isRoundRunning(s)) { const n = document.getElementById("stake-lock-note"); if (n.textContent.includes(` ${s} `) || n.textContent.includes(`የ${s} `)) n.textContent = ""; }
+        });
         socket.on("room_state", (state) => {
           if (!state || state.stake !== stake) return;
           totalCardsCount = typeof state.totalCardsCount === "number" ? state.totalCardsCount : (state.playersCount || 0);
@@ -961,6 +984,9 @@
         });
         socket.on("game_started", (payload) => {
           if (!payload || payload.stake !== stake) return;
+          // without a card: only someone still on the card picker stays on as a spectator
+          watching = selectedCards.length > 0 || !document.getElementById("screen-cards").classList.contains("hidden");
+          if (!watching) return;
           stopPickCountdown(); stopWinnerRedirect(); gameOver = false;
           activeGameId = payload.roundId || activeGameId;
           totalCardsCount = typeof payload.totalCardsCount === "number" ? payload.totalCardsCount : (payload.playersCount || selectedCards.length);
@@ -977,7 +1003,7 @@
           renderGameBoard(); atbPlay("start");
         });
         socket.on("ball_drawn", (payload) => {
-          if (!payload || payload.stake !== stake || gameOver) return;
+          if (!payload || payload.stake !== stake || gameOver || !watching) return;
           drawnOrder = Array.isArray(payload.drawn) ? payload.drawn.slice() : drawnOrder;
           drawn = new Set(drawnOrder);
           if (activeHistoryIndex >= 0 && gameRecords[activeHistoryIndex]) gameRecords[activeHistoryIndex].drawnNumbers = [...drawnOrder];
@@ -985,7 +1011,8 @@
           if (typeof payload.ball === "number") atbPlay(payload.ball);
         });
         socket.on("round_winner", (payload) => {
-          if (!payload || payload.stake !== stake || gameOver) return;
+          if (!payload || payload.stake !== stake || gameOver || !watching) return;
+          if (!selectedCards.length && document.getElementById("screen-game").classList.contains("hidden")) return;
           gameOver = true;
           const wins = payload.winners || [];
           const myWin = wins.find(w => selectedCards.includes(w.cardNum));
