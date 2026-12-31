@@ -823,13 +823,17 @@
       document.getElementById("pick-players-count").textContent = getEffectivePlayerSlotCount();
     }
 
+    function bingoHead(cls) {
+      return ["B", "I", "N", "G", "O"].map((l, i) => `<div class="${cls}" style="background:${["#3b6fd8", "#1b8bb4", "#9b42d1", "#2ba744", "#ea640c"][i]};color:#fff;font-weight:900;">${l}</div>`).join("");
+    }
+
     function renderDualCardPreview() {
       const wrap = document.getElementById("dual-preview-wrap");
       let html = "";
       for (let slot = 0; slot < MAX_CARDS_PER_PLAYER; slot++) {
         const cNum = selectedCards[slot];
         if (!cNum) html += `<div class="preview-box empty">ካርድ ${slot + 1}<br/>አልተመረጠም</div>`;
-        else html += `<div class="preview-box"><div class="preview-title"><span>ካርድ #${cNum}</span><span>#${slot + 1}</span></div><div class="mini-grid">${buildCardBoard(cNum).map(v => `<div class="mini-cell ${v==='FREE'?'free':''}">${v==='FREE'?'★':v}</div>`).join("")}</div></div>`;
+        else html += `<div class="preview-box"><div class="preview-title"><span>ካርድ #${cNum}</span><span>#${slot + 1}</span></div><div class="mini-grid">${bingoHead("mini-cell")}${buildCardBoard(cNum).map(v => `<div class="mini-cell ${v==='FREE'?'free':''}">${v==='FREE'?'★':v}</div>`).join("")}</div></div>`;
       }
       wrap.innerHTML = html;
       updatePickBadge();
@@ -899,7 +903,7 @@
       if (!playerBoards.length) { stack.innerHTML = `<div class="spectator-box">👁 ካርድ ስላልመረጡ ጨዋታውን እየተከታተሉ ነው።</div>`; return; }
       stack.innerHTML = playerBoards.map((board, idx) => `
         <div class="single-cartela-card">
-          <div class="cartela-mini-grid">${board.map(val => `<div class="cm-cell ${val==='FREE'?'free':drawn.has(val)?'marked':''}">${val==='FREE'?'✦':val}</div>`).join("")}</div>
+          <div class="cartela-mini-grid">${bingoHead("cm-cell")}${board.map(val => `<div class="cm-cell ${val==='FREE'?'free':drawn.has(val)?'marked':''}">${val==='FREE'?'✦':val}</div>`).join("")}</div>
           <div class="cartela-footer-badge">Cartela No: ${selectedCards[idx]}</div>
         </div>`).join("");
     }
