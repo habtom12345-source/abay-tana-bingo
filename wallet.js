@@ -68,6 +68,14 @@ module.exports = function createWallet(pool) {
       }
     },
 
+    // round did not start: return its stakes now
+    async cancelRound(roundId) {
+      await ready;
+      await pool.query(`INSERT INTO atb_ledger (ref, user_id, kind, amount, round_id)
+        SELECT 'refund:' || ref, user_id, 'refund', -amount, round_id FROM atb_ledger
+        WHERE kind = 'stake' AND round_id = $1 ON CONFLICT (ref) DO NOTHING`, [roundId]);
+    },
+
     // a restart in mid-round leaves stakes with no result: give them back
     async refundAbandoned() {
       await ready;
@@ -78,12 +86,25 @@ module.exports = function createWallet(pool) {
         ON CONFLICT (ref) DO NOTHING`);
     },
 
+    // returns why a withdrawal is refused, or '' when it was recorded
     requestWithdraw: (tx) => locked(tx.userId, async (c) => {
-      if ((await read(c, tx.userId)).available < tx.amount) return false;
+      const { available } = await read(c, tx.userId);
+      if (available < tx.amount) return 'በቂ ባላንስ የለም';
+      // bot bonuses cannot be cashed out directly: a real deposit, and the bonus must be played
+      const r = await c.query(`SELECT
+        (SELECT COALESCE(SUM(amount), 0) FROM atb_ledger WHERE user_id = $1 AND kind IN ('gift','bonus')) AS bonus,
+        (SELECT COALESCE(-SUM(amount), 0) FROM atb_ledger WHERE user_id = $1 AND kind IN ('stake','refund')) AS played,
+        (SELECT COUNT(*) FROM atb_wallet_txs WHERE user_id = $1 AND tx_type = 'deposit' AND status = 'approved') AS deposits`, [tx.userId]);
+      const bonus = Number(r.rows[0].bonus);
+      if (bonus > 0) {
+        if (!Number(r.rows[0].deposits)) return 'ቦነስ ለማውጣት መጀመሪያ አንድ ገቢ ያድርጉ';
+        const locked = Math.max(0, bonus - Number(r.rows[0].played));
+        if (available - locked < tx.amount) return 'ቦነሱ መጀመሪያ በጨዋታ ላይ መዋል አለበት';
+      }
       await c.query(
         "INSERT INTO atb_wallet_txs (tx_id, user_id, tx_type, amount, status, created_at, payload_json) VALUES ($1,$2,'withdraw',$3,'pending',$4,$5::jsonb)",
         [tx.id, tx.userId, tx.amount, tx.createdAt, JSON.stringify(tx)]);
-      return true;
+      return '';
     }),
 
     async adjust(uid, amount, note) {

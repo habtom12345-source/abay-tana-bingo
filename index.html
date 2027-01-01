@@ -696,7 +696,7 @@
           document.getElementById("deposit-amount").value = "";
           document.getElementById("wallet-status").textContent = "⏳ ጥያቄ #" + d.tx.id + " (" + formatBirr(val) + " ብር) ለማጽደቅ ተልኳል።";
         } else {
-          document.getElementById("wallet-status").textContent = (d && (d.duplicateRef || /ያገለገለ/.test(d.error || ""))) ? "⚠️ ያገለገለ ደረሰኝ ተጠቅመዋል" : "⚠️ ጥያቄውን መላክ አልተቻለም።";
+          document.getElementById("wallet-status").textContent = (d && (d.duplicateRef || /ያገለገለ/.test(d.error || ""))) ? "⚠️ ያገለገለ ደረሰኝ ተጠቅመዋል" : "⚠️ ጥያቄውን መላክ አልተቻለም። " + ((d && d.error) || "");
         }
       }).catch(() => {
         document.getElementById("wallet-status").textContent = "⚠️ የኔትወርክ ችግር አጋጥሟል።";
@@ -976,6 +976,10 @@
           if (s !== stake) return; pickTimeLeft = timeLeft;
           const el = document.getElementById("pick-countdown");
           if (el) { el.textContent = `${pickTimeLeft}s`; el.className = "pick-stat-val " + (pickTimeLeft <= 10 ? "timer-urgent" : "timer-val"); }
+        });
+        socket.on("waiting_players", ({ stake: s }) => {
+          if (s !== stake) return;
+          document.getElementById("card-pick-note").textContent = "⏳ ሌላ ተጫዋች በመጠበቅ ላይ... (ቢያንስ 2 ተጫዋቾች)። ገንዘብ አልተቆረጠም።";
         });
         socket.on("cards_confirmed", ({ stake: s, cardNumbers }) => {
           if (s !== stake || !Array.isArray(cardNumbers)) return;

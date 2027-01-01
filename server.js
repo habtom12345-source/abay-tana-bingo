@@ -378,7 +378,22 @@ function startPicking(room) {
   room.picks.clear();
   sendStatus(io, room);
   emitRoomState(room);
+  runPickTimer(room);
+}
 
+const MIN_PLAYERS = 2;
+const playerCount = (entries) => new Set(entries.map((e) => e.uid)).size;
+// not enough real players: keep the picked cards, charge nothing, count down again
+function waitForPlayers(room) {
+  room.status = "picking";
+  room.timeLeft = PICK_SECONDS;
+  sendStatus(io, room);
+  for (const sockId of room.picks.keys()) io.to(sockId).emit("waiting_players", { stake: room.stake });
+  runPickTimer(room);
+}
+
+function runPickTimer(room) {
+  clearInterval(room.pickTimer);
   room.pickTimer = setInterval(() => {
     room.timeLeft -= 1;
     io.emit("pick_tick", { stake: room.stake, timeLeft: room.timeLeft });
@@ -395,6 +410,11 @@ async function startRound(room) {
     return;
   }
 
+  if (playerCount(Array.from(room.picks.values())) < MIN_PLAYERS) {
+    waitForPlayers(room);
+    return;
+  }
+
   room.status = "charging";
   sendStatus(io, room);
   const roundKey = room.stake + ':' + Date.now();
@@ -408,7 +428,12 @@ async function startRound(room) {
   }
   room.picks.clear();
   for (const [k, v] of paid) room.picks.set(k, v);
-  if (!paid.length) { startPicking(room); return; }
+  if (playerCount(paid.map(([, e]) => e)) < MIN_PLAYERS) {
+    try { await wallet.cancelRound(roundKey); } catch (e) { console.error('[CANCEL]', e.message); }
+    paid.forEach(([sockId, e]) => pushBalance(sockId, e.uid));
+    waitForPlayers(room);
+    return;
+  }
 
   const totalCardsCount = getTotalCardsCount(room);
   room.roundKey = roundKey;
@@ -818,6 +843,8 @@ async function atbSendTg(chatId, text, replyMarkup) {
   return r.json().catch(() => null);
 }
 
+const promoCommand = require('./promo')(pool, getOwnerId);
+
 // ATB_STAFF_COMMANDS
 const staffReady = pool
   ? pool.query('CREATE TABLE IF NOT EXISTS atb_staff (user_id TEXT PRIMARY KEY, added_at TIMESTAMPTZ DEFAULT NOW())')
@@ -858,6 +885,13 @@ app.use('/webhook', express.json(), async (req, res, next) => {
         const arg = msg.text.trim().split(/\s+/)[1] || '';
         const text = await atbStaffCommand(cmd, arg, String(msg.from && msg.from.id || ''))
           .catch((e) => { console.error('[STAFF_CMD]', e.message); return '⚠️ አልተሳካም፣ እንደገና ይሞክሩ።'; });
+        await atbSendTg(msg.chat.id, text);
+        return res.status(200).json({ ok: true });
+      }
+      if (['/gift', '/bonus', '/bonus50'].includes(cmd) && msg.chat.type === 'private') {
+        const uid = String(msg.from && msg.from.id || '');
+        const text = await promoCommand(cmd, msg.text.trim().split(/\s+/).slice(1), uid)
+          .catch((e) => { console.error('[PROMO]', e.message); return '⚠️ አልተሳካም፣ እንደገና ይሞክሩ።'; });
         await atbSendTg(msg.chat.id, text);
         return res.status(200).json({ ok: true });
       }
@@ -1249,7 +1283,8 @@ app.post('/api/wallet/request', express.json(), requireTelegramAuth, async (req,
   const tx = { id, type, amount, userId, username, phone, ref, status: 'pending', createdAt: Date.now() };
   if (type === 'withdraw') {
     try {
-      if (!(await wallet.requestWithdraw(tx))) return res.status(400).json({ ok: false, error: 'insufficient balance' });
+      const refused = await wallet.requestWithdraw(tx);
+      if (refused) return res.status(400).json({ ok: false, error: refused });
     } catch (e) {
       console.error('[WITHDRAW]', e.message);
       return res.status(503).json({ ok: false, error: 'db error' });
