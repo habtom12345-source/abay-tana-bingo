@@ -100,9 +100,15 @@ function adjustPlayerBalance(userId, delta) { // ATB_BLOCK_REJECT_ADD
 }
 
 
+const extraStaff = new Set(); // added with /addstaff, kept in the database
+const splitIds = (v) => String(v || '').split(',').map(s => s.trim()).filter(Boolean);
 function getStaffChatIds() {
-  const raw = process.env.STAFF_CHAT_IDS || process.env.ADMIN_CHAT_ID || '';
-  return String(raw).split(',').map(s => s.trim()).filter(Boolean);
+  const env = splitIds(process.env.STAFF_CHAT_IDS || process.env.ADMIN_CHAT_ID);
+  return Array.from(new Set([...env, ...extraStaff]));
+}
+// only the owner may change the staff list
+function getOwnerId() {
+  return splitIds(process.env.ADMIN_CHAT_ID)[0] || splitIds(process.env.STAFF_CHAT_IDS)[0] || '';
 }
 async function tgApi(method, payload) {
   const token = process.env.BOT_TOKEN || (typeof BOT_TOKEN !== 'undefined' ? BOT_TOKEN : '');
@@ -812,6 +818,33 @@ async function atbSendTg(chatId, text, replyMarkup) {
   return r.json().catch(() => null);
 }
 
+// ATB_STAFF_COMMANDS
+const staffReady = pool
+  ? pool.query('CREATE TABLE IF NOT EXISTS atb_staff (user_id TEXT PRIMARY KEY, added_at TIMESTAMPTZ DEFAULT NOW())')
+      .then(() => pool.query('SELECT user_id FROM atb_staff'))
+      .then((r) => r.rows.forEach((row) => extraStaff.add(String(row.user_id))))
+  : Promise.resolve();
+staffReady.catch((e) => console.error('[STAFF_INIT]', e.message));
+
+async function atbStaffCommand(cmd, arg, fromId) {
+  if (cmd === '/myid') return 'የእርስዎ ID: ' + fromId;
+  if (fromId !== getOwnerId()) return '⛔ ይህ ትዕዛዝ ለባለቤቱ ብቻ ነው።';
+  await staffReady;
+  if (cmd === '/staff') return '👑 ባለቤት: ' + getOwnerId() + '\n👥 ስታፎች:\n' + getStaffChatIds().join('\n');
+  if (!/^\d{5,15}$/.test(arg)) return 'አጠቃቀም: ' + cmd + ' 123456789';
+  if (!pool) return '⚠️ database የለም።';
+  if (cmd === '/addstaff') {
+    await pool.query('INSERT INTO atb_staff (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [arg]);
+    extraStaff.add(arg);
+    return '✅ ' + arg + ' ስታፍ ሆኗል። ጥያቄ እንዲደርሰው ቦቱ ላይ /start ማለት አለበት።';
+  }
+  await pool.query('DELETE FROM atb_staff WHERE user_id = $1', [arg]);
+  extraStaff.delete(arg);
+  return getStaffChatIds().includes(arg)
+    ? '⚠️ ' + arg + ' በ Render Environment ውስጥ ስላለ እዚያ ማጥፋት አለብዎት።'
+    : '🗑 ' + arg + ' ከስታፍ ተወግዷል።';
+}
+
 app.use('/webhook', express.json(), async (req, res, next) => {
   try {
     const upd = req.body || {};
@@ -821,6 +854,13 @@ app.use('/webhook', express.json(), async (req, res, next) => {
       const webBtn = (label) => ({
         inline_keyboard: [[{ text: label, web_app: { url: ATB_APP_URL } }]]
       });
+      if (['/myid', '/staff', '/addstaff', '/removestaff'].includes(cmd) && msg.chat.type === 'private') {
+        const arg = msg.text.trim().split(/\s+/)[1] || '';
+        const text = await atbStaffCommand(cmd, arg, String(msg.from && msg.from.id || ''))
+          .catch((e) => { console.error('[STAFF_CMD]', e.message); return '⚠️ አልተሳካም፣ እንደገና ይሞክሩ።'; });
+        await atbSendTg(msg.chat.id, text);
+        return res.status(200).json({ ok: true });
+      }
       const replies = {
         '/register': ['📝 ምዝገባ በMini App ውስጥ ይከናወናል። 20 ብር የመጀመሪያ ቦነስ ተግባራዊ ነው።', webBtn('📝 ምዝገባ / Mini App')],
         '/play': ['🎮 ጨዋታ ለመጀመር ከታች ያለውን ቁልፍ ይጫኑ።', webBtn('🎮 ጨዋታ ጀምር')],
@@ -1476,8 +1516,7 @@ async function handleAuditTelegramUpdate(update) {
   if (!msg || !msg.text) return;
   const chatId = msg.chat && msg.chat.id ? String(msg.chat.id) : '';
   const senderId = msg.from && msg.from.id ? String(msg.from.id) : '';
-  const staffEnv = String(process.env.STAFF_CHAT_IDS || process.env.ADMIN_CHAT_ID || '');
-  const allowed = staffEnv.split(',').map(s => s.trim()).filter(Boolean);
+  const allowed = getStaffChatIds();
   if (allowed.length && !allowed.includes(chatId) && !allowed.includes(senderId)) {
     if (typeof tgApi === 'function') {
       await tgApi('sendMessage', { chat_id: chatId, text: '⛔ /audit ለአድሚን ብቻ ነው።' });
@@ -1525,8 +1564,7 @@ async function notifyAdminDuplicateRef(tx, existingTx) {
       'ተጠቃሚ: ' + (tx.username || '') + ' (ID: ' + (tx.userId || '') + ')\n' +
       'ቀደም ያለው: #' + ((existingTx && existingTx.id) || 'N/A');
     if (typeof tgApi === 'function') {
-      const staffEnv = String(process.env.STAFF_CHAT_IDS || process.env.ADMIN_CHAT_ID || '');
-      const ids = staffEnv.split(',').map(s => s.trim()).filter(Boolean);
+      const ids = getStaffChatIds();
       for (const id of ids) {
         await tgApi('sendMessage', { chat_id: id, text });
       }
