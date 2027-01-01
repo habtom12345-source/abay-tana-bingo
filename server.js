@@ -274,6 +274,7 @@ function emitRoomState(room) {
     timeLeft: room.timeLeft,
     connectedPlayersCount: room.picks.size,
     playersCount: atbComputeRoomPlayerDisplayCount(room, totalCardsCount),
+    people: playerCount(Array.from(room.picks.values())),
     totalCardsCount,
     takenCards: getTakenCards(room)
   });
@@ -448,6 +449,7 @@ async function startRound(room) {
     roundId: room.roundId,
     connectedPlayersCount: room.picks.size,
     playersCount: atbComputeRoomPlayerDisplayCount(room, totalCardsCount),
+    people: playerCount(Array.from(room.picks.values())),
     totalCardsCount
   });
 
@@ -845,6 +847,14 @@ async function atbSendTg(chatId, text, replyMarkup) {
 
 const promoCommand = require('./promo')(pool, getOwnerId);
 
+const reports = require('./reports')(pool, (chatId, text) => atbSendTg(chatId, text));
+// send in the background, then tell the owner how many got it
+function announce(ownerChat, text) {
+  reports.broadcast(text)
+    .then((r) => atbSendTg(ownerChat, r ? `📣 ለ${r.sent}/${r.total} ተጫዋቾች ተልኳል።` : '⏳ ሌላ ማስታወቂያ እየተላከ ነው።'))
+    .catch((e) => console.error('[ANNOUNCE]', e.message));
+}
+
 // ATB_STAFF_COMMANDS
 const staffReady = pool
   ? pool.query('CREATE TABLE IF NOT EXISTS atb_staff (user_id TEXT PRIMARY KEY, added_at TIMESTAMPTZ DEFAULT NOW())')
@@ -888,11 +898,32 @@ app.use('/webhook', express.json(), async (req, res, next) => {
         await atbSendTg(msg.chat.id, text);
         return res.status(200).json({ ok: true });
       }
+      const fromId = String(msg.from && msg.from.id || '');
+      if (msg.chat.type === 'private' && fromId) reports.remember(fromId).catch(() => {});
+      if (['/report', '/announce', '/mute', '/unmute'].includes(cmd) && msg.chat.type === 'private') {
+        const rest = msg.text.trim().slice(msg.text.trim().split(/\s+/)[0].length).trim();
+        let text;
+        try {
+          if (cmd === '/mute' || cmd === '/unmute') text = await reports.mute(fromId, cmd === '/mute');
+          else if (fromId !== getOwnerId()) text = '⛔ ይህ ትዕዛዝ ለባለቤቱ ብቻ ነው።';
+          else if (cmd === '/report') text = await reports.report(rest || undefined);
+          else if (!rest) text = 'አጠቃቀም: /announce መልእክትዎ';
+          else { announce(msg.chat.id, '📣 ' + rest); text = 'በመላክ ላይ...'; }
+        } catch (e) {
+          console.error('[REPORTS]', e.message);
+          text = '⚠️ አልተሳካም፣ እንደገና ይሞክሩ።';
+        }
+        await atbSendTg(msg.chat.id, text);
+        return res.status(200).json({ ok: true });
+      }
       if (['/gift', '/bonus', '/bonus50'].includes(cmd) && msg.chat.type === 'private') {
         const uid = String(msg.from && msg.from.id || '');
         const text = await promoCommand(cmd, msg.text.trim().split(/\s+/).slice(1), uid)
           .catch((e) => { console.error('[PROMO]', e.message); return '⚠️ አልተሳካም፣ እንደገና ይሞክሩ።'; });
         await atbSendTg(msg.chat.id, text);
+        if (cmd === '/bonus50' && text.startsWith('✅')) {
+          announce(msg.chat.id, '🎁 የ50 ብር ቦነስ ተከፍቷል! ለመውሰድ /bonus ይላኩ።\n' + text.slice(2) + '\nℹ️ ለማውጣት አንድ የጸደቀ ገቢ ያስፈልጋል፤ ቦነሱም በጨዋታ ላይ መዋል አለበት።');
+        }
         return res.status(200).json({ ok: true });
       }
       const replies = {
@@ -1034,7 +1065,7 @@ app.post('/webhook', express.json(), async (req, res) => {
         tx.status = action === 'tx_approve' ? 'approved' : 'rejected';
       if (typeof pool !== 'undefined' && pool && typeof pool.query === 'function') {
         pool.query(
-          'UPDATE atb_wallet_txs SET status = $1, payload_json = $2 WHERE tx_id = $3',
+          'UPDATE atb_wallet_txs SET status = $1, payload_json = $2, updated_at = NOW() WHERE tx_id = $3',
           [tx.status, JSON.stringify(tx), String(tx.id)]
         ).then(() => { try { if (typeof io !== 'undefined' && io && typeof io.emit === 'function') io.emit('tx_status', { txId: String(tx.id), userId: String(tx.userId || ''), status: tx.status, type: tx.type, amount: Number(tx.amount || 0) }); } catch (_) {} }).catch((e) => console.error('[ATB_TX_STATUS_ERR]', e && e.message ? e.message : e));
       }

@@ -964,6 +964,8 @@
           if (!state || state.stake !== stake) return;
           totalCardsCount = typeof state.totalCardsCount === "number" ? state.totalCardsCount : (state.playersCount || 0);
           externalRoomPlayersCount = totalCardsCount;
+          const note = document.getElementById("card-pick-note");
+          if (state.people >= 2 && note.textContent.includes("በመጠበቅ")) note.textContent = "";
           updatePickBadge();
           if (Array.isArray(state.takenCards)) { takenCards = new Set(state.takenCards.filter(c => !selectedCards.includes(c))); renderCardPickerGrid(); }
           if (state.status === "picking") {
@@ -979,7 +981,7 @@
         });
         socket.on("waiting_players", ({ stake: s }) => {
           if (s !== stake) return;
-          document.getElementById("card-pick-note").textContent = "⏳ ሌላ ተጫዋች በመጠበቅ ላይ... (ቢያንስ 2 ተጫዋቾች)። ገንዘብ አልተቆረጠም።";
+          document.getElementById("card-pick-note").textContent = "⏳ ሌላ ተጫዋች በመጠበቅ ላይ... (ቢያንስ 2 የተለያዩ ሰዎች)። ገንዘብ አልተቆረጠም።";
         });
         socket.on("cards_confirmed", ({ stake: s, cardNumbers }) => {
           if (s !== stake || !Array.isArray(cardNumbers)) return;
